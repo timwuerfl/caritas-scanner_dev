@@ -100,3 +100,37 @@ async def test_a_moderation_403_is_one_item_and_the_fallback_still_answers(monke
                                    "fallback": ['{"ok": true}']})
     assert await _ask() == {"ok": True}
     assert calls == ["primary", "fallback"]
+
+
+def _recording_client(monkeypatch, module, text):
+    """A client whose messages.create records its keyword arguments and answers with `text`."""
+    sent: list[dict] = []
+
+    class Messages:
+        async def create(self, **kw):
+            sent.append(kw)
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)])
+
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-or-test")
+    monkeypatch.setattr(module, "client", lambda: SimpleNamespace(messages=Messages()))
+    return sent
+
+
+PINNED = {"provider": {"order": ["anthropic"], "allow_fallbacks": False}}
+
+
+async def test_structured_calls_are_pinned_to_anthropic(monkeypatch):
+    # Wrong: leaving the provider to OpenRouter's router. Other providers serve the same slug but
+    # ignore output_config, so an extraction comes back as fenced prose in a shape of its own.
+    sent = _recording_client(monkeypatch, llm, '{"ok": true}')
+    assert await _ask() == {"ok": True}
+    assert sent[0]["extra_body"] == PINNED
+
+
+async def test_the_source_scout_is_pinned_to_anthropic(monkeypatch):
+    # Wrong: pinning complete_json but not the scout's own messages.create, the call that needs the
+    # web-search tool and that came back with an invented schema 3 times in 4 unpinned (2026-11-25).
+    from mhs.suggest import discover
+    sent = _recording_client(monkeypatch, discover, '{"candidates": []}')
+    assert await discover._call_live("s", "u") == {"candidates": []}
+    assert sent[0]["extra_body"] == PINNED

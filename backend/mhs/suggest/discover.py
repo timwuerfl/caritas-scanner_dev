@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mhs import vocab
 from mhs.config import settings
 from mhs.db.models import Entity, Question, Signal, Source
-from mhs.llm.client import LLMAuthError, LLMEmptyCompletion, LLMRequestError, client, out_of_credit
+from mhs.llm.client import OPENROUTER_ROUTING, LLMAuthError, LLMEmptyCompletion, LLMRequestError, client, out_of_credit
 from mhs.suggest.validate import known_urls
 
 log = logging.getLogger(__name__)
@@ -271,6 +271,7 @@ async def _call_live(system: str, user: str) -> dict | None:
                 messages=messages,
                 tools=tools,
                 output_config=output_config,
+                extra_body=OPENROUTER_ROUTING,
             )
         except AuthenticationError as exc:
             raise LLMAuthError(str(exc)) from exc

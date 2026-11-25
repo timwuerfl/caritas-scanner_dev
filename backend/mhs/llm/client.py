@@ -44,6 +44,12 @@ class LLMRequestError(RuntimeError):
 
 _client: AsyncAnthropic | None = None
 
+# OpenRouter serves Claude through several providers, and only Anthropic's own API honours
+# output_config (structured outputs) and runs the web-search tool. Unpinned, 3 of 4 source-scout
+# calls on 2026-11-25 came back as fenced prose with an invented schema and no search results;
+# pinned, 4 of 4 were correct. Every call passes this as extra_body.
+OPENROUTER_ROUTING: dict[str, Any] = {"provider": {"order": ["anthropic"], "allow_fallbacks": False}}
+
 
 def client() -> AsyncAnthropic:
     global _client
@@ -102,6 +108,7 @@ async def complete_json(
                     system=system,
                     messages=[{"role": "user", "content": user}],
                     output_config=output_config,
+                    extra_body=OPENROUTER_ROUTING,
                 )
             except AuthenticationError as exc:
                 raise LLMAuthError(str(exc)) from exc
