@@ -19,9 +19,12 @@ ENV PYTHONUNBUFFERED=1 \
     DATA_DIR=/data
 
 COPY backend/pyproject.toml ./
-RUN pip install --no-cache-dir fastapi "uvicorn[standard]" "sqlalchemy[asyncio]" greenlet asyncpg \
-      alembic pgvector pydantic pydantic-settings httpx feedparser "selectolax<1.0" pyyaml anthropic \
-      fastembed numpy apscheduler itsdangerous python-dateutil pypdf fonttools
+# Pinned to the versions the test suite passes on (2026-10-23), so a rebuild installs what was
+# tested (selectolax 1.0, for one, dropped the parser backend the collector uses).
+RUN pip install --no-cache-dir fastapi==0.143.1 "uvicorn[standard]==0.54.0" "sqlalchemy[asyncio]==2.1.4" \
+      greenlet==3.5.6 asyncpg==0.32.0 alembic==1.20.0 pgvector==0.5.1 pydantic==2.14.1 pydantic-settings==2.16.0 \
+      httpx==0.28.1 feedparser==6.0.14 selectolax==0.4.13 PyYAML==6.0.3 anthropic==1.14.0 fastembed==0.9.0 \
+      numpy==2.5.4 APScheduler==3.11.3 itsdangerous==2.2.0 python-dateutil==2.9.0.post0 pypdf==6.20.1 fonttools==4.67.0
 
 COPY backend/ ./
 COPY data/ /data/

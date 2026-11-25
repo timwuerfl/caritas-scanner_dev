@@ -90,11 +90,12 @@ taken on faith:
 ## Stack
 
 FastAPI · SQLAlchemy 2 (async) · PostgreSQL with pgvector · Alembic · APScheduler · fastembed
-(multilingual MiniLM) · Anthropic API with structured outputs (Claude Haiku 5.5 for extraction,
-Sonnet 5.5 for judging and source discovery with web search, Opus 5.5 for the Lagebericht) ·
+(multilingual MiniLM) · Claude through OpenRouter's Anthropic-compatible Messages API with
+structured outputs (Claude Haiku 5.5 for extraction, Sonnet 5.5 for judging and source discovery
+with web search, Opus 5.5 for the Lagebericht) ·
 React 19 · Vite · TypeScript · Tailwind CSS v4 · d3-force.
 
-Without an `ANTHROPIC_API_KEY` the whole pipeline runs on a deterministic mock (keyword
+Without an `OPENROUTER_API_KEY` the whole pipeline runs on a deterministic mock (keyword
 vocabulary and entity dictionary) and the interface shows a **Mock** badge.
 
 ## Running it locally
@@ -103,7 +104,7 @@ vocabulary and entity dictionary) and the interface shows a **Mock** badge.
 docker compose up -d                                   # Postgres with pgvector on :5441
 cd backend
 python3.12 -m venv .venv && .venv/bin/pip install -e ".[test]"
-cp .env.example .env                                   # add ANTHROPIC_API_KEY for live mode
+cp .env.example .env                                   # add OPENROUTER_API_KEY for live mode
 .venv/bin/alembic upgrade head
 .venv/bin/python scripts/check_sources.py              # verify the catalogue live
 .venv/bin/python scripts/load_sources.py               # sources, entities, network, calendar, questions
@@ -113,7 +114,7 @@ cp .env.example .env                                   # add ANTHROPIC_API_KEY f
 cd ../frontend && npm install && npm run dev           # dev server on :3001, proxies /api
 ```
 
-Environment (`backend/.env`, see `.env.example`): `DATABASE_URL`, `ANTHROPIC_API_KEY`,
+Environment (`backend/.env`, see `.env.example`): `DATABASE_URL`, `OPENROUTER_API_KEY`,
 `APP_PASSWORD`, `SECRET_KEY`, `SCHEDULER_ENABLED`, `CYCLE_HOUR_UTC`, optionally
 `MAX_EXTRACTIONS_PER_CYCLE`.
 
@@ -133,7 +134,7 @@ wrong implementation they guard against.
 The reference deployment runs on Railway: a `web` service built from the `Dockerfile` (Vite
 build, then Python with the embedding model baked in) and a `pgvector/pgvector:pg16` Postgres
 with a volume. At start, `backend/scripts/start.sh` runs Alembic, loads the catalogue
-idempotently and starts uvicorn. Set `APP_PASSWORD`, `SECRET_KEY` and `ANTHROPIC_API_KEY` on
+idempotently and starts uvicorn. Set `APP_PASSWORD`, `SECRET_KEY` and `OPENROUTER_API_KEY` on
 the service; never commit them. Schema changes after the first deployment need their own
 Alembic migration (`0002` onward).
 

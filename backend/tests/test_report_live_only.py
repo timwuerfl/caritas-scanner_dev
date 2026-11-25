@@ -28,7 +28,7 @@ async def _seed(db_session, model: str):
 
 async def test_live_report_ignores_mock_judgements(db_session, monkeypatch):
     now = await _seed(db_session, "mock")
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")  # live mode
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")  # live mode
     qs = await _questions(db_session, now - timedelta(days=7), now + timedelta(minutes=1), {})
     assert qs[0]["judgements"] == []
     assert (await _question_movements(db_session, date.today()))["q02"] == "quiet"
@@ -36,7 +36,7 @@ async def test_live_report_ignores_mock_judgements(db_session, monkeypatch):
 
 async def test_live_report_keeps_live_judgements(db_session, monkeypatch):
     now = await _seed(db_session, "claude-sonnet-5-5")
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
     qs = await _questions(db_session, now - timedelta(days=7), now + timedelta(minutes=1), {})
     assert len(qs[0]["judgements"]) == 1
     assert (await _question_movements(db_session, date.today()))["q02"] == "for"

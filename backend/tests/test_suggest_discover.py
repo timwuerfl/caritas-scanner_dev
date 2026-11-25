@@ -127,7 +127,7 @@ def _block(type_, **kw):
 
 @pytest.fixture
 def live(monkeypatch):
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test-not-used")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test-not-used")
 
     def install(responses):
         fake = _FakeMessages(responses)
@@ -179,9 +179,9 @@ async def test_refusal_yields_no_candidates(context, live):
     assert await propose(context) == []
 
 
-def _status_error(cls, code):
-    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
-    return cls("boom", response=httpx.Response(code, request=req), body=None)
+def _status_error(cls, code, body=None):
+    req = httpx.Request("POST", "https://openrouter.ai/api/v1/messages")
+    return cls("boom", response=httpx.Response(code, request=req), body=body)
 
 
 async def test_api_errors_map_to_the_llm_error_classes(context, live):
@@ -189,5 +189,9 @@ async def test_api_errors_map_to_the_llm_error_classes(context, live):
     with pytest.raises(LLMRequestError):
         await propose(context)
     live([_status_error(anthropic.AuthenticationError, 401)])
+    with pytest.raises(LLMAuthError):
+        await propose(context)
+    # OpenRouter: no credit left fails every later call too, so it stops like a rejected key.
+    live([_status_error(anthropic.APIStatusError, 402)])
     with pytest.raises(LLMAuthError):
         await propose(context)

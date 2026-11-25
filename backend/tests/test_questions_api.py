@@ -166,7 +166,7 @@ async def test_live_mode_omits_mock_judgements(client, db_session, monkeypatch):
     q02 = (await client.get("/api/questions")).json()[1]
     assert q02["counts"] == {"for": 1, "against": 1}
 
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
     q02 = (await client.get("/api/questions")).json()[1]
     assert q02["counts"] == {"for": 1, "against": 0} and q02["movement"] == "for"
     assert [j["model"] for j in q02["latest"]] == [settings.judge_model]
