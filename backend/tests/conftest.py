@@ -66,6 +66,6 @@ def _mock_mode(monkeypatch):
     """Tests never spend money: a key in backend/.env must not flip them to live."""
     from mhs.config import settings
 
-    monkeypatch.setattr(settings, "anthropic_api_key", None)
+    monkeypatch.setattr(settings, "openrouter_api_key", None)
     monkeypatch.setattr(settings, "max_item_age_days", 60)
     monkeypatch.setattr(settings, "max_extractions_per_cycle", 1500)

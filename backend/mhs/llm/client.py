@@ -1,4 +1,4 @@
-"""Anthropic access, hardened against the two failure modes that bite in production.
+"""Claude through OpenRouter, hardened against the two failure modes that bite in production.
 
 1. Empty completions — a syntactically fine response with no text block. Not an
    exception, so the SDK's retry never sees it. Retried here, then failed over.
@@ -7,6 +7,9 @@
 
 The response shape is constrained with ``output_config.format`` (structured
 outputs); assistant-turn prefill returns 400 on every current model.
+
+The Anthropic SDK talks to OpenRouter's Anthropic-compatible Messages API, so requests and
+responses keep Anthropic's shape; only the base URL, the key and the model slugs differ.
 """
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ class LLMEmptyCompletion(RuntimeError):
 
 
 class LLMAuthError(RuntimeError):
-    """The key is rejected. Not retryable, not per-item: the whole batch must stop."""
+    """The key is rejected or can no longer pay. Not retryable, not per-item: the whole batch must stop."""
 
 
 class LLMRequestError(RuntimeError):
@@ -45,10 +48,23 @@ _client: AsyncAnthropic | None = None
 def client() -> AsyncAnthropic:
     global _client
     if not settings.llm_enabled:
-        raise LLMUnavailable("ANTHROPIC_API_KEY is not set")
+        raise LLMUnavailable("OPENROUTER_API_KEY is not set")
     if _client is None:
-        _client = AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=3)
+        # OpenRouter takes the key as a bearer token. Passed explicitly, it also keeps the SDK from
+        # reading an ANTHROPIC_API_KEY left in the environment and sending that along.
+        _client = AsyncAnthropic(base_url=settings.openrouter_base_url, auth_token=settings.openrouter_api_key,
+                                 max_retries=3, default_headers={"X-OpenRouter-Title": "Horizont-Scanner Landkreis Miesbach"})
     return _client
+
+
+def out_of_credit(exc: APIStatusError) -> bool:
+    """OpenRouter will refuse every later call too: 402 is no credit left, and a 403 naming a
+    limit_source is a spent key or workspace budget. A plain 403 is one input flagged by moderation."""
+    if exc.status_code == 402:
+        return True
+    error = exc.body.get("error") if isinstance(exc.body, dict) else None
+    metadata = error.get("metadata") if isinstance(error, dict) else None
+    return exc.status_code == 403 and isinstance(metadata, dict) and bool(metadata.get("limit_source"))
 
 
 def _first_text(message: Any) -> str | None:
@@ -97,6 +113,8 @@ async def complete_json(
                 last_error = exc
                 if exc.status_code == 400:
                     raise LLMRequestError(str(exc)) from exc
+                if out_of_credit(exc):
+                    raise LLMAuthError(str(exc)) from exc
                 if exc.status_code and exc.status_code < 500:
                     break  # other 4xx do not become valid by being re-sent
                 await asyncio.sleep(min(2**attempt, 30))

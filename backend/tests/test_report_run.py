@@ -157,7 +157,7 @@ async def test_no_founders_this_week_writes_nothing(db_session, movements):
 def live(monkeypatch):
     from mhs.llm import client
 
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test-not-a-key")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test-not-a-key")
     calls: list[dict] = []
     replies: list = []
 

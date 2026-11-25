@@ -11,8 +11,8 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 
 def test_without_a_key_it_skips_and_exits_zero():
-    # conftest forces anthropic_api_key=None in-process; run it as the user would, key unset.
-    env = {"PATH": "/usr/bin:/bin", "ANTHROPIC_API_KEY": ""}
+    # conftest forces openrouter_api_key=None in-process; run it as the user would, key unset.
+    env = {"PATH": "/usr/bin:/bin", "OPENROUTER_API_KEY": ""}
     out = subprocess.run([sys.executable, "scripts/check_models.py"], cwd=BACKEND, env=env,
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -23,7 +23,7 @@ def test_one_failing_model_fails_the_check(monkeypatch, capsys):
     # Wrong: reporting only the first model, or exiting 0 because "most" models answered.
     from mhs.config import settings
 
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
     called: list[str] = []
 
     async def fake_complete_json(*, model, schema, **kw):
@@ -45,7 +45,7 @@ def test_one_failing_model_fails_the_check(monkeypatch, capsys):
 def test_a_reply_without_ok_true_is_a_failure(monkeypatch):
     from mhs.config import settings
 
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
 
     async def empty(**kw):
         return {}
@@ -58,5 +58,6 @@ def test_configured_models_are_the_verified_ones():
     from mhs.config import Settings
 
     s = Settings(_env_file=None)
-    assert (s.extraction_model, s.judge_model, s.digest_model, s.digest_fallback_model) == (
-        "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-5-5")
+    assert (s.extraction_model, s.judge_model, s.digest_model, s.digest_fallback_model, s.suggest_model) == (
+        "anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5",
+        "anthropic/claude-sonnet-5.5", "anthropic/claude-sonnet-5.5")

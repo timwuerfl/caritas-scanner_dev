@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mhs import vocab
 from mhs.config import settings
 from mhs.db.models import Entity, Question, Signal, Source
-from mhs.llm.client import LLMAuthError, LLMEmptyCompletion, LLMRequestError, client
+from mhs.llm.client import LLMAuthError, LLMEmptyCompletion, LLMRequestError, client, out_of_credit
 from mhs.suggest.validate import known_urls
 
 log = logging.getLogger(__name__)
@@ -277,6 +277,8 @@ async def _call_live(system: str, user: str) -> dict | None:
         except APIStatusError as exc:
             if exc.status_code == 400:
                 raise LLMRequestError(str(exc)) from exc
+            if out_of_credit(exc):
+                raise LLMAuthError(str(exc)) from exc
             raise
         stop = getattr(message, "stop_reason", None)
         if stop == "refusal":

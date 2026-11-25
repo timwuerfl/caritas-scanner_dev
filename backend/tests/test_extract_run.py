@@ -91,7 +91,7 @@ async def _run_live(db_session, monkeypatch, payload):
     from mhs.extract import run as extract_run
     from mhs.extract.schema import from_payload
 
-    monkeypatch.setattr(config.settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(config.settings, "openrouter_api_key", "sk-test")
 
     async def fake_live(item, source):
         return from_payload(payload)
@@ -153,7 +153,7 @@ async def test_auth_error_aborts_the_batch_instead_of_calling_per_item(db_sessio
     from mhs.extract import run as extract_run
     from mhs.llm.client import LLMAuthError
 
-    monkeypatch.setattr(config.settings, "anthropic_api_key", "sk-dead")
+    monkeypatch.setattr(config.settings, "openrouter_api_key", "sk-dead")
     monkeypatch.setattr(config.settings, "extraction_concurrency", 2)
     src = _source()
     db_session.add(src)
@@ -186,7 +186,7 @@ async def test_bad_request_aborts_the_batch_too(db_session, monkeypatch):
     from mhs.extract import run as extract_run
     from mhs.llm.client import LLMRequestError
 
-    monkeypatch.setattr(config.settings, "anthropic_api_key", "sk-x")
+    monkeypatch.setattr(config.settings, "openrouter_api_key", "sk-x")
     monkeypatch.setattr(config.settings, "extraction_concurrency", 1)
     src = _source()
     db_session.add(src)
@@ -285,7 +285,7 @@ async def test_dated_item_with_a_future_feed_date_is_clamped_too(db_session, mon
     from mhs.extract import run as extract_run
     from mhs.extract.schema import from_payload
 
-    monkeypatch.setattr(config.settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(config.settings, "openrouter_api_key", "sk-test")
 
     async def fake_live(item, source):
         return from_payload(_live_payload())
@@ -307,7 +307,7 @@ async def test_a_diff_change_carrying_an_old_date_is_a_signal_dated_when_seen(db
     from mhs.extract import run as extract_run
     from mhs.extract.schema import from_payload
 
-    monkeypatch.setattr(config.settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(config.settings, "openrouter_api_key", "sk-test")
 
     async def fake_live(item, source):
         return from_payload(_live_payload(item_date="2023-12-10"))

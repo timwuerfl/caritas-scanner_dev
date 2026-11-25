@@ -239,10 +239,10 @@ def mock_digest(signals: list[dict], events: list[dict], movers: list[dict]) -> 
     return {
         "lead_en": f"[mock] {n} founding signals this cycle across {len(by_layer)} layers. "
                    f"Highest-scoring: {' — '.join(s['headline_en'][:70] for s in top)}. "
-                   "Set ANTHROPIC_API_KEY for an analyst-written lead.",
+                   "Set OPENROUTER_API_KEY for an analyst-written lead.",
         "lead_de": f"[mock] {n} neue Signale in diesem Zyklus über {len(by_layer)} Ebenen. "
                    f"Höchster Score: {' — '.join(s['headline_de'][:70] for s in top)}. "
-                   "ANTHROPIC_API_KEY setzen für ein analytisch verfasstes Lagebild.",
+                   "OPENROUTER_API_KEY setzen für ein analytisch verfasstes Lagebild.",
         "sections": sections,
         "chains": [],
         "watch": [{"event_id": e["id"], "why_en": "[mock] upcoming deadline", "why_de": "[mock] anstehende Frist"}

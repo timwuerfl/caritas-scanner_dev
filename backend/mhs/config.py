@@ -1,10 +1,25 @@
 """Settings. Everything that differs between laptop and Railway lives here."""
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ANTHROPIC_ID = re.compile(r"claude-([a-z]+)-(\d+)(?:-(\d+))?")
+
+
+def openrouter_model(model: str) -> str:
+    """An Anthropic model id as OpenRouter names it: claude-haiku-5-5 → anthropic/claude-haiku-5.5.
+    Ids from before the move to OpenRouter (2026-10-23) can still arrive from env vars; anything
+    else passes unchanged."""
+    m = _ANTHROPIC_ID.fullmatch(model.strip())
+    if m is None:
+        return model
+    family, major, minor = m.groups()
+    return f"anthropic/claude-{family}-{major}" + (f".{minor}" if minor else "")
 
 
 class Settings(BaseSettings):
@@ -14,16 +29,20 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://mhs:mhs@localhost:5441/mhs"
 
     # --- models -------------------------------------------------------------
-    # Verified 2026-10-14 against models.list plus one structured-output call each.
-    # Re-check before changing: `.venv/bin/python scripts/check_models.py`.
-    anthropic_api_key: str | None = None
+    # Claude through OpenRouter's Anthropic-compatible Messages API ({base}/v1/messages), so
+    # structured outputs, prompt caching and the web-search tool work as they did against
+    # Anthropic directly. The same models as before (verified there 2026-10-14), under their
+    # OpenRouter slugs: verified 2026-10-23 against openrouter.ai/api/v1/models plus one
+    # structured-output call each. Re-check before changing: `.venv/bin/python scripts/check_models.py`.
+    openrouter_api_key: str | None = None
+    openrouter_base_url: str = "https://openrouter.ai/api"
     # One call per feed item, so price dominates here.
-    extraction_model: str = "claude-haiku-5-5"  # verified 2026-10-14 (models.list + structured call)
+    extraction_model: str = "anthropic/claude-haiku-5.5"  # verified 2026-10-23
     # Batches of signals against the 15 questions; over-inclusion is the failure to avoid.
-    judge_model: str = "claude-sonnet-5-5"  # verified 2026-10-14
+    judge_model: str = "anthropic/claude-sonnet-5.5"  # verified 2026-10-23
     # One call per week (the Lagebericht), and the thing the reader actually reads.
-    digest_model: str = "claude-opus-5-5"  # verified 2026-10-14
-    digest_fallback_model: str = "claude-sonnet-5-5"  # verified 2026-10-14
+    digest_model: str = "anthropic/claude-opus-5.5"  # verified 2026-10-23
+    digest_fallback_model: str = "anthropic/claude-sonnet-5.5"  # verified 2026-10-23
     # Guards a runaway bill on a bad feed day (and the 60-day first backfill).
     max_extractions_per_cycle: int = 600
     extraction_concurrency: int = 8
@@ -39,11 +58,12 @@ class Settings(BaseSettings):
     report_timezone: str = "Europe/Berlin"
 
     # --- self-updating sources (weekly suggestions) ---------------------------
-    # Verified live 2026-10-14: claude-sonnet-5-5 + web_search_20260209 + output_config json_schema
-    # in one call (29 s, 3 searches). Proposals are verified by fetching them; a pending
-    # suggestion is re-verified and adopted after suggest_adopt_after_days unless declined.
-    suggest_model: str = "claude-sonnet-5-5"  # verified 2026-10-14
-    suggest_web_search_tool: str = "web_search_20260209"  # verified 2026-10-14
+    # Anthropic's server web-search tool, passed through OpenRouter (native search, $0.01 a search).
+    # Verified live 2026-10-23: anthropic/claude-sonnet-5.5 + web_search_20260209 + output_config
+    # json_schema in one call (scripts/check_models.py --suggest). Proposals are verified by fetching
+    # them; a pending suggestion is re-verified and adopted after suggest_adopt_after_days unless declined.
+    suggest_model: str = "anthropic/claude-sonnet-5.5"  # verified 2026-10-23
+    suggest_web_search_tool: str = "web_search_20260209"  # verified 2026-10-23
     suggest_max_candidates: int = 8
     suggest_web_search_max_uses: int = 8
     suggest_adopt_after_days: int = 7
@@ -97,9 +117,14 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     environment: str = "development"
 
+    @field_validator("extraction_model", "judge_model", "digest_model", "digest_fallback_model", "suggest_model")
+    @classmethod
+    def _openrouter_slug(cls, v: str) -> str:
+        return openrouter_model(v)
+
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.anthropic_api_key)
+        return bool(self.openrouter_api_key)
 
 
 @lru_cache

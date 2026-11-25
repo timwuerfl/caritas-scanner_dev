@@ -39,9 +39,9 @@ def mock_report(inputs: dict) -> dict:
 
     return {
         "lead_de": f"[mock] Diese Woche oben: {_headlines(top, 'de')}. "
-                   "ANTHROPIC_API_KEY setzen für einen analytisch verfassten Lagebericht.",
+                   "OPENROUTER_API_KEY setzen für einen analytisch verfassten Lagebericht.",
         "lead_en": f"[mock] Top of the week: {_headlines(top, 'en')}. "
-                   "Set ANTHROPIC_API_KEY for an analyst-written report.",
+                   "Set OPENROUTER_API_KEY for an analyst-written report.",
         "questions": q_out,
         "sections": [
             {"layer": layer, "items": [
