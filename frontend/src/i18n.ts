@@ -3,8 +3,7 @@ import type { Lang } from "./types";
 
 const STRINGS = {
   // masthead / nav
-  app_title: { de: "Horizont-Scanner Landkreis Miesbach", en: "Horizon Scanner Landkreis Miesbach" },
-  app_short: { de: "Horizont-Scanner Miesbach", en: "Horizon Scanner Miesbach" },
+  app_title: { de: "Horizon-Scanner Landkreis Miesbach", en: "Horizon-Scanner Landkreis Miesbach" },
   app_sub: {
     de: "Soziale Versorgung im Landkreis: was sich bewegt, wer mit wem, welche Fristen kommen",
     en: "Social provision in the county: what is moving, who works with whom, which deadlines are coming",

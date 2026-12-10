@@ -22,8 +22,7 @@ export function Masthead({ meta }: { meta: Meta | null }) {
       <div className="max-w-[1400px] mx-auto px-4 md:px-6 pt-5 pb-3 grid gap-x-8 gap-y-3 md:grid-cols-[1fr_auto] items-end">
         <div className="min-w-0">
           <h1 className="display text-[1.7rem] md:text-[2.2rem] leading-[1.05]">
-            <span className="hidden sm:inline">{t("app_title")}</span>
-            <span className="sm:hidden">{t("app_short")}</span>
+            {t("app_title")}
           </h1>
           <p className="text-sm text-ink-2 mt-1.5 max-w-[70ch]">{t("app_sub")}</p>
         </div>
