@@ -118,6 +118,51 @@ Environment (`backend/.env`, see `.env.example`): `DATABASE_URL`, `OPENROUTER_AP
 `APP_PASSWORD`, `SECRET_KEY`, `SCHEDULER_ENABLED`, `CYCLE_HOUR_UTC`, optionally
 `MAX_EXTRACTIONS_PER_CYCLE`.
 
+### Lokal mit Beispieldaten starten (Ergänzung von Felix)
+
+Voraussetzungen sind Docker mit Compose, Python 3.12 und Node.js 22 ab Version 22.12.
+Starte Docker Desktop auf macOS und prüfe mit `node -v`, welche Node-Version im
+Terminal aktiv ist.
+
+**Terminal 1 · Datenbank, Beispieldaten und Backend**
+
+Führe die Befehle im Hauptordner des geklonten Repositories aus. Sobald
+`pg_isready` meldet, dass PostgreSQL Verbindungen annimmt, kannst du mit `cd backend`
+fortfahren.
+
+```bash
+docker compose up -d --wait db
+docker compose exec db pg_isready -h 127.0.0.1 -U mhs -d mhs
+
+cd backend
+python3.12 -m venv .venv
+.venv/bin/pip install -e .
+test -f .env || cp .env.example .env
+.venv/bin/alembic upgrade head
+OPENROUTER_API_KEY= .venv/bin/python -m scripts.seed_demo
+OPENROUTER_API_KEY= SCHEDULER_ENABLED=false .venv/bin/uvicorn mhs.main:app --port 8471
+```
+
+Das Skript legt fiktive Signale, Belege zu Leitfragen, eine Netzwerkverbindung,
+Kalendereinträge, einen Quellenvorschlag und zwei Lageberichte mit Freitagsnotiz an.
+Ein erneuter Aufruf erzeugt keine Duplikate. Für diesen Test reichen die Beispieldaten
+aus. Ein API-Schlüssel oder ein Scanlauf ist dafür nicht nötig.
+
+**Terminal 2 · Webseite**
+
+Öffne ein zweites Terminal im Hauptordner des Repositories und lass beide Terminals laufen.
+
+```bash
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Öffne <http://127.0.0.1:3001> oder die von Vite ausgegebene Adresse. Bei einer frisch
+kopierten `backend/.env` lautet das lokale Passwort `change-me`. Wenn die Seite HTTP 500
+anzeigt, prüfe zuerst, ob Docker läuft, `pg_isready` erfolgreich ist und die
+Datenbankmigration abgeschlossen wurde.
+
 ## Tests
 
 ```bash
