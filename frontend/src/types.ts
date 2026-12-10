@@ -183,10 +183,21 @@ export interface QuestionLabels {
   against_label_en: string;
 }
 
-export interface QuestionOut extends QuestionLabels {
+export interface QuestionVersion extends QuestionLabels {
   sort: number;
+  version: number;
+  revision: number;
+  archived_at: string | null;
+  replaces_id: string | null;
   driver_de: string;
   driver_en: string;
+}
+
+export interface QuestionCatalogueEntry extends QuestionVersion {
+  replaced_by_id: string | null;
+}
+
+export interface QuestionOut extends QuestionVersion {
   balance: number;
   movement: Movement;
   series: WeekPoint[];
@@ -195,6 +206,7 @@ export interface QuestionOut extends QuestionLabels {
 }
 
 export interface QuestionDetail extends QuestionOut {
+  replaced_by_id: string | null;
   for_de: string;
   for_en: string;
   against_de: string;
@@ -203,7 +215,25 @@ export interface QuestionDetail extends QuestionOut {
   evidence: JudgementOut[];
 }
 
+export type QuestionFields = Pick<QuestionDetail,
+  "title_de" | "title_en" | "driver_de" | "driver_en" | "for_label_de" | "for_label_en" |
+  "against_label_de" | "against_label_en" | "for_de" | "for_en" | "against_de" | "against_en" | "sources_de"
+>;
+
+export interface QuestionReviewDraft {
+  field: keyof QuestionFields;
+  feedback_language: Lang;
+  text: string;
+  context: Partial<QuestionFields>;
+}
+
+export interface QuestionReviewResult {
+  assessment: string;
+  suggestion: string;
+}
+
 export interface QuestionMoving extends QuestionLabels {
+  sort: number;
   movement: Movement;
   balance: number;
 }

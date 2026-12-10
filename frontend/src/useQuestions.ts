@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { questionsCached } from "./api";
-import type { QuestionOut } from "./types";
+import { questionCatalogueCached } from "./api";
+import type { QuestionCatalogueEntry } from "./types";
 import { useAsync } from "./useAsync";
 
-/** The fifteen questions keyed by id (fetched once per page load). Empty while loading or if unavailable. */
-export function useQuestionsMap(): Record<string, QuestionOut> {
-  const res = useAsync(() => questionsCached(), []);
+/** All versions keyed by id so historical reports keep their question labels. */
+export function useQuestionsMap(): Record<string, QuestionCatalogueEntry> {
+  const res = useAsync(questionCatalogueCached, []);
   return useMemo(() => Object.fromEntries((res.data ?? []).map((q) => [q.id, q])), [res.data]);
 }
 

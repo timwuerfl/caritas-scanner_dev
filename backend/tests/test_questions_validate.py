@@ -160,10 +160,11 @@ def _keys(node):
             yield from _keys(v)
 
 
-def test_schema_has_no_unsupported_keywords_and_enumerates_the_fifteen():
+def test_schema_has_no_unsupported_keywords_and_accepts_dynamic_question_ids():
     assert not {"minimum", "maximum", "minItems", "maxItems"} & set(_keys(JUDGE_SCHEMA))
     item = JUDGE_SCHEMA["properties"]["judgements"]["items"]
-    assert item["properties"]["question_id"]["enum"] == [f"q{i:02d}" for i in range(1, 16)]
+    assert item["properties"]["question_id"]["type"] == "string"
+    assert "enum" not in item["properties"]["question_id"]
     assert item["properties"]["direction"]["enum"] == ["for", "against"]
     assert item["properties"]["strength"]["enum"] == ["weak", "moderate", "strong"]
     assert set(item["required"]) == {"signal_id", "question_id", "direction", "strength", "quote",

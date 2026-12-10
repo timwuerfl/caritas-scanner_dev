@@ -155,7 +155,7 @@ function Judgements({ s }: { s: Signal }) {
           return (
             <li key={j.id} className="border-l-2 border-rust pl-3">
               <Link to={`/fragen/${j.question_id}`} className="link text-xs">
-                {t("q_no")} {qNumber(j.question_id)}
+                {t("q_no")} {q?.sort ?? qNumber(j.question_id)}
                 {q ? `: ${pick(q, j.direction === "for" ? "for_label" : "against_label", lang)}` : ""}
               </Link>
               <span className="ml-2 text-xs">

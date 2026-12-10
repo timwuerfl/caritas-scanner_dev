@@ -7,6 +7,7 @@ import { Loading } from "./components/ui";
 import { LangContext } from "./i18n";
 import type { Lang, Meta } from "./types";
 import { Fragen } from "./views/Fragen";
+import { QuestionEditor, QuestionManagement } from "./views/QuestionManagement";
 import { Kalender } from "./views/Kalender";
 import { Lage } from "./views/Lage";
 import { Lagebericht } from "./views/Lagebericht";
@@ -79,6 +80,9 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<Lage meta={meta} />} />
                 <Route path="/fragen" element={<Fragen />} />
+                <Route path="/fragen/verwalten" element={<QuestionManagement />} />
+                <Route path="/fragen/neu" element={<QuestionEditor />} />
+                <Route path="/fragen/:id/bearbeiten" element={<QuestionEditor />} />
                 <Route path="/fragen/:id" element={<Fragen />} />
                 <Route path="/netz" element={<Netz meta={meta} />} />
                 <Route path="/lagebericht" element={<Lagebericht meta={meta} />} />

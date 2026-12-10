@@ -17,6 +17,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    Sequence,
     String,
     Text,
     UniqueConstraint,
@@ -347,18 +348,25 @@ class TrendCell(Base):
 
 
 # ---------------------------------------------------------------------------
-# The fifteen monitoring questions (spec §4.2)
+# Monitoring questions (spec §4.2)
 # ---------------------------------------------------------------------------
+question_id_seq = Sequence("question_id_seq", start=16, maxvalue=9_999_999, metadata=Base.metadata)
+
+
 class Question(Base):
-    """One of the report's standing questions, loaded from data/questions.yaml. "for" is
+    """One version of a monitoring question. "for" is
     the report's "evidence for the concern or transition", "against" its "evidence
     against / stabilising"; each side carries its own label because which side is good
     news differs per question."""
 
     __tablename__ = "questions"
 
-    id: Mapped[str] = mapped_column(String(8), primary_key=True)  # q01 … q15
+    id: Mapped[str] = mapped_column(String(8), primary_key=True)
     sort: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    archived_at: Mapped[datetime | None]
+    replaces_id: Mapped[str | None] = mapped_column(String(8), ForeignKey("questions.id"), unique=True)
     title_de: Mapped[str] = mapped_column(Text)
     title_en: Mapped[str] = mapped_column(Text)
     driver_de: Mapped[str] = mapped_column(Text)

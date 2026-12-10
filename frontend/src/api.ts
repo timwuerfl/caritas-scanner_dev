@@ -7,8 +7,12 @@ import type {
   Mover,
   Network,
   Overview,
+  QuestionCatalogueEntry,
   QuestionDetail,
+  QuestionFields,
   QuestionOut,
+  QuestionReviewDraft,
+  QuestionReviewResult,
   ReportBrief,
   ReportFull,
   Signal,
@@ -71,6 +75,14 @@ export function post<T>(path: string, body?: unknown): Promise<T> {
   });
 }
 
+function put<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export const isNotFound = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 /** The backend's stated reason, when there is one; otherwise the plain error message. */
@@ -90,6 +102,13 @@ export const api = {
   events: (from?: string, to?: string) => get<{ from: string; to: string; items: EventOut[] }>("/api/events", { from, to }),
   questions: () => get<QuestionOut[] | { items: QuestionOut[] }>("/api/questions").then(unwrapList),
   question: (id: string) => get<QuestionDetail>(`/api/questions/${encodeURIComponent(id)}`),
+  questionCatalogue: () => get<QuestionCatalogueEntry[]>("/api/questions/catalogue"),
+  reviewQuestion: (draft: QuestionReviewDraft) => post<QuestionReviewResult>("/api/questions/review", draft),
+  createQuestion: (fields: QuestionFields) => post<{ id: string }>("/api/questions", fields).then(questionChanged),
+  editQuestion: (id: string, fields: QuestionFields, revision: number, correction: boolean) =>
+    put<{ id: string }>(`/api/questions/${encodeURIComponent(id)}`, { ...fields, revision, correction }).then(questionChanged),
+  setQuestionStatus: (id: string, revision: number, archived: boolean) =>
+    put<{ id: string }>(`/api/questions/${encodeURIComponent(id)}/status`, { revision, archived }).then(questionChanged),
   network: () => get<Network>("/api/network"),
   reports: () => get<ReportBrief[] | { items: ReportBrief[] }>("/api/reports").then(unwrapList),
   report: (id: string | "latest") => get<ReportFull>(id === "latest" ? "/api/reports/latest" : `/api/reports/${encodeURIComponent(id)}`),
@@ -109,15 +128,19 @@ function unwrapList<T>(r: T[] | { items: T[] }): T[] {
   return Array.isArray(r) ? r : (r?.items ?? []);
 }
 
-// The fifteen questions are needed by several views (labels for judgements, report blocks).
-// One request per page load; a failure is not cached.
-let questionsPromise: Promise<QuestionOut[]> | null = null;
-export function questionsCached(): Promise<QuestionOut[]> {
-  if (!questionsPromise) {
-    questionsPromise = api.questions().catch((e: unknown) => {
-      questionsPromise = null;
-      throw e;
+// Historical reports and judgements need labels for archived versions as well.
+let cataloguePromise: Promise<QuestionCatalogueEntry[]> | null = null;
+function questionChanged(result: { id: string }): { id: string } {
+  cataloguePromise = null;
+  return result;
+}
+
+export function questionCatalogueCached(): Promise<QuestionCatalogueEntry[]> {
+  if (!cataloguePromise) {
+    const pending = api.questionCatalogue().finally(() => {
+      if (cataloguePromise === pending) cataloguePromise = null;
     });
+    cataloguePromise = pending;
   }
-  return questionsPromise;
+  return cataloguePromise;
 }

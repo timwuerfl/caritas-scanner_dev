@@ -1,31 +1,39 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, questionsCached } from "../api";
+import { api } from "../api";
 import { BalanceSpark, CitedSignalLine, Empty, Fail, Loading, MovementText, Quote, Section, StrengthMark, TiltBar } from "../components/ui";
 import { fmtDate, pick, useLang, useT } from "../i18n";
 import type { Direction, JudgementOut, QuestionDetail, QuestionOut } from "../types";
 import { useAsync } from "../useAsync";
-import { qNumber } from "../useQuestions";
 
 export function Fragen() {
   const { id } = useParams();
-  if (id) return <QuestionPage id={id} />;
+  if (id) return <QuestionPage key={id} id={id} />;
   return <Ledger />;
 }
 
 function Ledger() {
-  const { lang } = useLang();
   const t = useT();
-  const nav = useNavigate();
-  const res = useAsync(() => questionsCached(), []);
-  if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_none" />;
-  if (!res.data) return <Loading />;
-  const qs = [...res.data].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.id.localeCompare(b.id));
-  if (qs.length === 0) return <Empty k="q_none" />;
+  const res = useAsync(api.questions, []);
 
   return (
     <div className="fade-in">
-      <p className="serif text-[1.15rem] leading-snug pt-6 max-w-[64ch]">{t("q_lead")}</p>
+      <header className="pt-6 flex flex-wrap items-start justify-between gap-4">
+        <p className="serif text-[1.15rem] leading-snug max-w-[64ch]">{t("q_lead")}</p>
+        <Link to="/fragen/verwalten" className="btn">{t("q_manage")}</Link>
+      </header>
+      {res.error ? <Fail error={res.error} retry={res.reload} /> : !res.data ? <Loading /> : (
+        res.data.length ? <QuestionLedger qs={res.data} /> : <Empty k="q_none" />
+      )}
+    </div>
+  );
+}
 
+function QuestionLedger({ qs }: { qs: QuestionOut[] }) {
+  const { lang } = useLang();
+  const t = useT();
+  const nav = useNavigate();
+  return (
+    <>
       <table className="data mt-6 hidden md:table">
         <thead>
           <tr>
@@ -41,7 +49,7 @@ function Ledger() {
         <tbody>
           {qs.map((q) => (
             <tr key={q.id} className="cursor-pointer hover:bg-paper-2" onClick={() => nav(`/fragen/${q.id}`)}>
-              <td className="display text-lg leading-none pt-3">{qNumber(q.id)}</td>
+              <td className="display text-lg leading-none pt-3">{q.sort}</td>
               <td>
                 <Link to={`/fragen/${q.id}`} className="serif text-[1.05rem] leading-snug hover:text-fir" onClick={(e) => e.stopPropagation()}>
                   {pick(q, "title", lang)}
@@ -71,7 +79,7 @@ function Ledger() {
           <li key={q.id} className="rule py-3">
             <Link to={`/fragen/${q.id}`} className="block">
               <span className="label">
-                {t("q_no")} {qNumber(q.id)}
+                {t("q_no")} {q.sort}
               </span>
               <span className="serif block leading-snug">{pick(q, "title", lang)}</span>
             </Link>
@@ -88,7 +96,7 @@ function Ledger() {
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }
 
@@ -110,7 +118,7 @@ function QuestionPage({ id }: { id: string }) {
   const { lang } = useLang();
   const t = useT();
   const res = useAsync(() => api.question(id), [id]);
-  if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_none" />;
+  if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_not_found" />;
   if (!res.data) return <Loading />;
   const q = res.data;
   const evidence = q.evidence ?? q.latest ?? [];
@@ -119,16 +127,26 @@ function QuestionPage({ id }: { id: string }) {
 
   return (
     <div className="fade-in">
-      <Link to="/fragen" className="link text-sm inline-block pt-5">
-        {t("q_all")}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-5">
+        <Link to="/fragen" className="link text-sm">{t("q_all")}</Link>
+        {!q.replaced_by_id && <Link to={`/fragen/${q.id}/bearbeiten`} className="btn">{t("q_edit")}</Link>}
+      </div>
       <header className="mt-3 grid gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_380px] items-end">
         <div>
-          <p className="label">{t("q_of", { n: qNumber(q.id) })}</p>
+          <p className="label">
+            {t("q_of", { n: q.sort })} · {t("q_version", { n: q.version })}
+            {q.archived_at && ` · ${t("q_archived")}`}
+          </p>
           <h2 className="display text-[1.7rem] md:text-[2.1rem] leading-[1.15] mt-1 max-w-[38ch]">{pick(q, "title", lang)}</h2>
           <p className="text-sm text-ink-2 mt-2">
             {t("q_driver")}: {pick(q, "driver", lang)}
           </p>
+          {(q.replaces_id || q.replaced_by_id) && (
+            <div className="flex flex-wrap gap-3 text-sm mt-2">
+              {q.replaces_id && <Link className="link" to={`/fragen/${q.replaces_id}`}>{t("q_previous_version")}</Link>}
+              {q.replaced_by_id && <Link className="link" to={`/fragen/${q.replaced_by_id}`}>{t("q_newer_version")}</Link>}
+            </div>
+          )}
         </div>
         <div>
           <TiltBar q={q} balance={q.balance} movement={q.movement} size="l" />

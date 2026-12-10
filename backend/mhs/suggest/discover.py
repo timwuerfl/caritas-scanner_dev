@@ -211,7 +211,8 @@ async def _build(session: AsyncSession) -> tuple[str, str, dict[str, str]]:
                 per_place[name] += 1
     zero = [m for m, n in per_place.items() if n == 0]
 
-    questions = (await session.execute(select(Question.id, Question.title_de).order_by(Question.sort))).all()
+    questions = (await session.execute(select(Question.id, Question.title_de)
+                                       .where(Question.archived_at.is_(None)).order_by(Question.sort))).all()
     headlines = (await session.execute(
         select(Signal.headline_de).where(Signal.is_founder.is_(True))
         .order_by(Signal.published_at.desc()).limit(MAX_HEADLINES))).scalars().all()

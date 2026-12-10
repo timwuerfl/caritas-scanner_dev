@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, isNotFound, questionsCached } from "../api";
+import { api, isNotFound } from "../api";
 import { SignalRow } from "../components/SignalRow";
 import { Empty, ErrorBox, LayerDot, Loading, MovementText, Section } from "../components/ui";
 import { layerLabel, slugName } from "../domain";
@@ -42,7 +42,7 @@ export function Lage({ meta }: { meta: Meta | null }) {
     return out;
   }, []);
   // Older backends have no questions_moving on the overview: derive it from /api/questions.
-  const qs = useAsync(() => questionsCached(), []);
+  const qs = useAsync(api.questions, []);
   const ev = useAsync(() => {
     const r = eventRange(120);
     return api.events(r.from, r.to);
@@ -110,7 +110,7 @@ export function Lage({ meta }: { meta: Meta | null }) {
                   <li key={q.id} className="rule">
                     <Link to={`/fragen/${q.id}`} className="block py-3 group">
                       <span className="label">
-                        {t("q_no")} {qNumber(q.id)}
+                        {t("q_no")} {q.sort ?? qNumber(q.id)}
                       </span>
                       <span className="serif block leading-snug mt-0.5 group-hover:text-fir">{pick(q, "title", lang)}</span>
                       <MovementText q={q} movement={q.movement} className="block text-sm font-medium mt-1.5" />

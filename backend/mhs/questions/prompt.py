@@ -1,4 +1,4 @@
-"""The judge prompt. The system block — rules plus the fifteen questions, rendered from
+"""The judge prompt. The system block — rules plus the active questions, rendered from
 the database rows in sort order — is identical bytes on every call and carries the cache
 marker; only the batch of signals goes in the user message."""
 from __future__ import annotations
@@ -14,21 +14,21 @@ ORIGINAL_TEXT_CHARS = 5000
 
 RULES = """You are the judge of a horizon scanner for social provision in Landkreis Miesbach, Upper
 Bavaria (17 municipalities; above them Bezirk Oberbayern, the Freistaat Bayern and the Bund).
-Its readers, Caritas-Zentrum Miesbach and a foresight team, track fifteen standing monitoring
-questions from their source-architecture report. All fifteen serve one question: can an
+Its readers, Caritas-Zentrum Miesbach and a foresight team, track the monitoring questions
+listed below. They serve one question: can an
 inter-municipal coordination structure for social provision (the "Interkommunale
 Sozialraumlotsen") be anchored so that it still works in 2035 and 2040?
 
 You receive a batch of signals the scanner has already extracted from its sources. For each
-signal, decide which of the fifteen questions it is evidence on, if any, and in which direction.
+signal, decide which of the listed questions it is evidence on, if any, and in which direction.
 
 DIRECTION
 Each question names a concern or a transition. "for" = the signal is evidence for it (the
 report's column "evidence for the concern or transition"); "against" = evidence against it or
 stabilising (the report's column "evidence against / stabilising"). Take the direction from the
 question's own FOR and AGAINST descriptions below, never from whether the news sounds good or
-bad: for q03, "for" is good news (Sozialraumlotsen moving into regular governance); for q01,
-"for" is bad news (the municipalities' room shrinking).
+bad. For example, "for" can indicate either the Sozialraumlotsen moving into regular governance
+or the municipalities' room shrinking, depending on the question.
 
 WHAT COUNTS
 - Judge only what the signal text states. No outside knowledge, no inference about what will
@@ -37,11 +37,11 @@ WHAT COUNTS
 - Return a judgement only where the signal is evidence for or against a question as the
   report defines it: the text shows a development that matches, or is a clear instance of,
   that question's FOR or AGAINST description. Sharing a topic is not enough.
-  - A Kita or care facility opening is evidence on q07 only if the text ties it to demand
+  - For a question about unmet demand, a Kita or care facility opening counts only if the text ties it to demand
     (waiting list, shortfall) or documents added capacity.
-  - A council agenda item "Haushalt 2027" is not evidence on q01 until the text states a cut,
+  - For a question about municipal budgets, an agenda item "Haushalt 2027" needs evidence of a cut,
     a freeze, a higher levy or a protected budget line.
-  - A single job advertisement is not evidence on q06; a post left unfilled, re-advertised
+  - For a question about staffing shortages, a single job advertisement is insufficient; a post left unfilled, re-advertised
     again, or a service cutting hours for lack of staff is.
   - An announced meeting is not its outcome.
 - Most signals bear on zero or one question; a few on two. Returning nothing for a signal is
@@ -51,9 +51,10 @@ WHAT COUNTS
   partly or indirectly, record it as "weak" rather than leaving it out; skip a signal only
   when it shares no more than a topic with the question.
 - At most one judgement per signal and question.
-- Place. q01–q14 concern Landkreis Miesbach and its municipalities, providers and bodies. A
+- Place. Apply each question's geography. Questions about Landkreis Miesbach concern its municipalities,
+  providers and bodies. A
   signal from the Bezirk, the Freistaat or the Bund counts in two cases. (a) The question
-  itself names that level (Bezirksumlage in q02; state programmes and grants in q12) or the
+  itself names that level (for example a district levy or a state grant) or the
   text states an effect on the county: judge it at its normal strength. (b) The text states a
   binding change of rules, funding or refinancing that applies to the county's providers,
   municipalities or programmes because it applies statewide or nationwide (a federal cap on
@@ -61,10 +62,8 @@ WHAT COUNTS
   benefits): judge it, but never stronger than "weak", since the local effect is not yet
   shown. Debates, studies and opinions from those levels do not count under (b) — only
   decided or formally proposed changes (a bill, a draft, a working paper of the ministry, a
-  regulation, a funding guideline). q15 concerns peer models elsewhere (Gemeindeschwester plus,
-  Community Nursing, Präventionsketten and comparable coordination structures): "for" = a peer
-  model moved into regular financing or permanent structures; "against" = it ended, shrank or
-  survives only on temporary bridge money. Signals about other places count only for q15.
+  regulation, a funding guideline). Signals about peer models elsewhere count only when a
+  question expressly covers such models and the signal fits its evidence criteria.
 
 QUOTE — checked by machine: a judgement whose quote is not found verbatim in that signal's
 text is discarded.
@@ -94,18 +93,18 @@ OUTPUT
 {"judgements": [...]}: one entry per (signal, question) that the evidence supports, using the
 signal ids of the batch (s1, s2, …). An empty list is a valid and common answer.
 
-THE FIFTEEN QUESTIONS
+ACTIVE MONITORING QUESTIONS
 """
 
 
 def _question_block(q: Question) -> str:
     return (
-        f"{q.id} — {q.title_en}\n"
+        f"{q.id} — {q.title_en or q.title_de}\n"
         f"      DE: {q.title_de}\n"
-        f"  Driver: {q.driver_en}\n"
-        f"  FOR — \"{q.for_label_en}\" / „{q.for_label_de}“: {q.for_en}\n"
+        f"  Driver: {q.driver_en or q.driver_de}\n"
+        f"  FOR — \"{q.for_label_en or q.for_label_de}\" / „{q.for_label_de}“: {q.for_en or q.for_de}\n"
         f"      DE: {q.for_de}\n"
-        f"  AGAINST — \"{q.against_label_en}\" / „{q.against_label_de}“: {q.against_en}\n"
+        f"  AGAINST — \"{q.against_label_en or q.against_label_de}\" / „{q.against_label_de}“: {q.against_en or q.against_de}\n"
         f"      DE: {q.against_de}"
     )
 
@@ -149,6 +148,6 @@ def _signal_block(local_id: str, s: Signal) -> str:
 
 
 def user_message(batch: Sequence[tuple[str, Signal]]) -> str:
-    head = (f"Read these {len(batch)} signals against the fifteen questions. "
+    head = (f"Read these {len(batch)} signals against the active monitoring questions. "
             'Return {"judgements": []} if none of them is evidence on any question.\n\n')
     return head + "\n\n".join(_signal_block(lid, s) for lid, s in batch)

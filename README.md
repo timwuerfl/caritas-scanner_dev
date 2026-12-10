@@ -21,7 +21,7 @@ coordination structures (a Sozialbeirat, several networks, a GesundheitsregionPl
 making). The open question is whether they connect, hold decision rights, keep their people
 and move information. So the scanner does not collect general local news. It watches for
 change in **mandates, money, staffing, rules and legitimacy**, and it reads every signal
-against fifteen standing monitoring questions taken from that brief.
+against the active monitoring questions. The brief supplies fifteen starting questions.
 
 ## What it does
 
@@ -30,7 +30,7 @@ flowchart LR
     A[168 catalogued sources<br/>155 verified live] --> B[collect<br/>rss · page · query · diff · pdf]
     B --> C[extract<br/>one structured call per item]
     C --> D[stories & score<br/>embeddings, corroboration]
-    D --> E[judge<br/>15 monitoring questions]
+    D --> E[judge<br/>active monitoring questions]
     E --> F[network<br/>who funds, commissions, coordinates whom]
     F --> G[trends]
     D --> H[weekly Lagebericht<br/>+ Friday note]
@@ -53,7 +53,10 @@ flowchart LR
   that states them. Persons are never entities; offices are.
 - **Stories and score.** The same development reported by several outlets counts once, with
   corroboration. Score = authority × regional relevance × novelty × consequence × forward lag.
-- **Fifteen monitoring questions** (`data/questions.yaml`). Each relevant signal is judged
+- **Editable monitoring questions.** Use **Fragen → Leitfragen verwalten** to add,
+  edit, archive or reactivate questions. The fifteen entries in `data/questions.yaml`
+  are starting points. Substantive changes create a new version while earlier evidence
+  and report links stay with the previous version. Each relevant signal is judged
   *for* or *against* each question it bears on, with a strength and a quote. A weekly balance
   per question decays toward zero when no new evidence arrives.
 - **Evidence network.** Seeded from the brief (`data/network.yaml`: edges, standing forums and
@@ -158,8 +161,8 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Öffne <http://127.0.0.1:3001> oder die von Vite ausgegebene Adresse. Bei einer frisch
-kopierten `backend/.env` lautet das lokale Passwort `change-me`. Wenn die Seite HTTP 500
+Öffne <http://127.0.0.1:3001> oder die von Vite ausgegebene Adresse. Zum Anmelden
+verwendest du den Wert von `APP_PASSWORD` aus deiner lokalen `backend/.env`. Wenn die Seite HTTP 500
 anzeigt, prüfe zuerst, ob Docker läuft, `pg_isready` erfolgreich ist und die
 Datenbankmigration abgeschlossen wurde.
 

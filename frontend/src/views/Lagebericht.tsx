@@ -235,7 +235,7 @@ function QuestionsBlock({ items, judgements }: { items: ReportPayload["questions
               <div>
                 <Link to={`/fragen/${it.question_id}`} className="group">
                   <span className="label">
-                    {t("q_no")} {qNumber(it.question_id)}
+                    {t("q_no")} {q?.sort ?? qNumber(it.question_id)}
                   </span>
                   <span className="serif block leading-snug group-hover:text-fir">{q ? pick(q, "title", lang) : it.question_id}</span>
                 </Link>

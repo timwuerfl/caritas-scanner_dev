@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mhs.db.models import Question
@@ -17,6 +18,21 @@ FIELDS: tuple[str, ...] = (
     "for_label_de", "for_label_en", "for_de", "for_en",
     "against_label_de", "against_label_en", "against_de", "against_en",
 )
+
+
+async def lock_catalogue(session: AsyncSession) -> None:
+    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": 0x4D485305})
+
+
+async def seed_questions(session: AsyncSession, items: list[dict]) -> int:
+    """Install missing starting questions without overwriting user changes."""
+    await lock_catalogue(session)
+    result = await session.execute(
+        insert(Question).values(items).on_conflict_do_nothing(index_elements=[Question.id]).returning(Question.id)
+    )
+    count = len(result.scalars().all())
+    await session.commit()
+    return count
 
 
 def load_questions(path: str | Path) -> list[dict]:
