@@ -29,7 +29,7 @@ async def _src(db_session, slug):
 
 
 async def _signal(db_session, src, vec, headline="x", when=None):
-    sig = Signal(source_id=src.id, headline_en=headline, headline_de=headline, signal_type="announcement",
+    sig = Signal(source_id=src.id, headline_de=headline, signal_type="announcement",
                  authority=1.0, regional_relevance=1.0, consequence=0.5, forward_lag=0.7,
                  embedding=vec, published_at=when or utcnow())
     db_session.add(sig)

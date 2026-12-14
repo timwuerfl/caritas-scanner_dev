@@ -91,7 +91,6 @@ def _judge_one(signal_id: str, text: str) -> list[dict]:
             "signal_id": signal_id, "question_id": rule.question_id, "direction": direction,
             "strength": "moderate", "quote": quote,
             "rationale_de": f"Testmodus: Schlüsselbegriff für {rule.question_id} im Text gefunden.",
-            "rationale_en": f"Mock mode: a trigger phrase for {rule.question_id} appears in the text.",
         })
     return out
 

@@ -33,9 +33,7 @@ def signal_summary(s: Signal, src: Source | None = None, story: Story | None = N
     story = story if story is not None else s.story
     return {
         "id": str(s.id),
-        "headline_en": s.headline_en,
         "headline_de": s.headline_de,
-        "summary_en": s.summary_en,
         "summary_de": s.summary_de,
         "signal_type": s.signal_type,
         "layer": src.layer if src else None,
@@ -58,7 +56,6 @@ def signal_member(s: Signal) -> dict:
     return {
         "id": str(s.id),
         "headline_de": s.headline_de,
-        "headline_en": s.headline_en,
         "source_name": s.source.name if s.source else None,
         "source_slug": s.source.slug if s.source else None,
         "layer": s.source.layer if s.source else None,
@@ -81,14 +78,12 @@ def event_out(e: Event, signal: Signal | None = None) -> dict:
         "id": str(e.id),
         "name": e.name,
         # Calendar fields (spec §4.5): seeded report entries have a slug and no signal.
-        "name_en": e.name_en,
         "kind": e.kind,
         "origin": e.origin,
         "slug": e.slug,
         "place": e.place,
         "programme": e.programme,
         "note_de": e.note_de,
-        "note_en": e.note_en,
         "brief_ref": e.brief_ref,
         "organizer": e.organizer,
         "location": e.location,
@@ -104,7 +99,6 @@ def event_out(e: Event, signal: Signal | None = None) -> dict:
     if signal is not None:
         out["signal"] = {
             "id": str(signal.id),
-            "headline_en": signal.headline_en,
             "headline_de": signal.headline_de,
             "layer": signal.source.layer if signal.source else None,
             "url": signal.feed_item.url if signal.feed_item else None,

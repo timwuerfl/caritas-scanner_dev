@@ -31,7 +31,7 @@ def suggestion(*, status="pending", age_days=8, url="https://weyarn.test/aktuell
                name="Gemeinde Weyarn – Aktuelles") -> SourceSuggestion:
     now = utcnow()
     return SourceSuggestion(url=url, name=name, layer="gemeinden", scope="gemeinde", places=["Weyarn"],
-                            rationale_de="Weyarn hat noch keine Quelle.", rationale_en="r", model="mock",
+                            rationale_de="Weyarn hat noch keine Quelle.", model="mock",
                             status=status, suggested_at=now - timedelta(days=age_days),
                             adopt_after=now - timedelta(days=age_days - 7))
 

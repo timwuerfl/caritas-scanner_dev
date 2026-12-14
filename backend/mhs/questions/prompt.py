@@ -86,8 +86,8 @@ STRENGTH
 When torn between two strengths, choose the lower.
 
 RATIONALE
-rationale_de (German, written first) and rationale_en (English): one or two sentences each,
-saying what the quoted fact is and why it counts for or against this question as defined.
+rationale_de: one or two sentences in German, saying what the quoted fact is and why it
+counts for or against this question as defined.
 State it plainly; do not hedge and do not go beyond the text.
 
 OUTPUT
@@ -100,13 +100,10 @@ THE FIFTEEN QUESTIONS
 
 def _question_block(q: Question) -> str:
     return (
-        f"{q.id} — {q.title_en}\n"
-        f"      DE: {q.title_de}\n"
-        f"  Driver: {q.driver_en}\n"
-        f"  FOR — \"{q.for_label_en}\" / „{q.for_label_de}“: {q.for_en}\n"
-        f"      DE: {q.for_de}\n"
-        f"  AGAINST — \"{q.against_label_en}\" / „{q.against_label_de}“: {q.against_en}\n"
-        f"      DE: {q.against_de}"
+        f"{q.id} — {q.title_de}\n"
+        f"  Driver: {q.driver_de}\n"
+        f"  FOR — „{q.for_label_de}“: {q.for_de}\n"
+        f"  AGAINST — „{q.against_label_de}“: {q.against_de}"
     )
 
 
@@ -127,7 +124,7 @@ def _clip(text: str | None, limit: int) -> str:
 def _signal_block(local_id: str, s: Signal) -> str:
     src = s.source
     item = s.feed_item
-    layer = f"{src.layer} — {vocab.LAYERS[src.layer].en}" if src and src.layer in vocab.LAYERS else (
+    layer = f"{src.layer} — {vocab.LAYERS[src.layer].de}" if src and src.layer in vocab.LAYERS else (
         src.layer if src else "unknown")
     lines = [
         f'<signal id="{local_id}">',

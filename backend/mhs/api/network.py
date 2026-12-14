@@ -99,14 +99,12 @@ async def get_network(session: AsyncSession = Depends(get_session)) -> dict:
             "origin": e.origin,
             "confidence": e.confidence,
             "evidence_de": e.evidence_de,
-            "evidence_en": e.evidence_en,
             "quote": e.quote,
             "brief_ref": e.brief_ref,
             "signal": (
                 {
                     "id": str(sig.id),
                     "headline_de": sig.headline_de,
-                    "headline_en": sig.headline_en,
                     "url": sig.feed_item.url if sig.feed_item else None,
                     "published_at": sig.published_at.isoformat() if sig.published_at else None,
                 }
@@ -124,7 +122,6 @@ async def get_network(session: AsyncSession = Depends(get_session)) -> dict:
             "attendance_visible": f.attendance_visible,
             "public_minutes": f.public_minutes,
             "treatment_de": f.treatment_de,
-            "treatment_en": f.treatment_en,
             "brief_ref": f.brief_ref,
         }
 
@@ -133,9 +130,7 @@ async def get_network(session: AsyncSession = Depends(get_session)) -> dict:
             "id": str(g.id),
             "kind": g.kind,
             "title_de": g.title_de,
-            "title_en": g.title_en,
             "detail_de": g.detail_de,
-            "detail_en": g.detail_en,
             "actor_slugs": [slug for slug in (g.actor_slugs or []) if slug in entities_by_slug],
         }
 

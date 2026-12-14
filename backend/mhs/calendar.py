@@ -75,12 +75,10 @@ async def load_calendar(session: AsyncSession, path: Path | str) -> int:
         ev.signal_id = None
         ev.kind = c["kind"]
         ev.name = item["name_de"]
-        ev.name_en = item.get("name_en")
         ev.start_date, ev.end_date, ev.deadline = c["start"], c["end"], c["deadline"]
         ev.place = item.get("place")
         ev.programme = item.get("programme")
         ev.note_de = item.get("note_de")
-        ev.note_en = item.get("note_en")
         ev.brief_ref = str(item["brief_ref"]) if item.get("brief_ref") is not None else None
     await session.commit()
     return len(checked)

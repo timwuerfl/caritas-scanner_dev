@@ -10,15 +10,14 @@ TEXT = "Die Gemeinde verhängt eine Haushaltssperre für freiwillige Leistungen.
 
 def _j(**over):
     j = {"signal_id": "s1", "question_id": "q01", "direction": "for", "strength": "strong",
-         "quote": "Haushaltssperre für freiwillige Leistungen", "rationale_de": "Spielraum schrumpft.",
-         "rationale_en": "Room shrinks."}
+         "quote": "Haushaltssperre für freiwillige Leistungen", "rationale_de": "Spielraum schrumpft."}
     j.update(over)
     return j
 
 
 def test_quote_must_be_in_signal_text():
     raw = {"judgements": [{"signal_id": "s1", "question_id": "q01", "direction": "for", "strength": "strong",
-            "quote": "Haushaltssperre für freiwillige Leistungen", "rationale_de": "x", "rationale_en": "x"}]}
+            "quote": "Haushaltssperre für freiwillige Leistungen", "rationale_de": "x"}]}
     kept, problems = validate_judgements(raw, signal_texts={"s1": TEXT}, question_ids={"q01"})
     assert len(kept) == 1 and not problems
     raw["judgements"][0]["quote"] = "Gemeinde kürzt Sozialausgaben"   # paraphrase
@@ -125,10 +124,19 @@ def test_source_span_survives_line_breaks_ligatures_and_decomposed_umlauts():
     assert kept[0].quote == "bleibt  seit März unbesetzt; die Ofﬁce-Zeiten sinken"
 
 
-def test_bad_direction_strength_and_missing_language_rejected():
-    raw = {"judgements": [_j(direction="up"), _j(strength="huge"), _j(rationale_de=" "), _j(rationale_en="")]}
+def test_bad_direction_strength_and_missing_rationale_rejected():
+    no_rationale = {k: v for k, v in _j().items() if k != "rationale_de"}
+    raw = {"judgements": [_j(direction="up"), _j(strength="huge"), _j(rationale_de=" "), no_rationale]}
     kept, problems = validate_judgements(raw, signal_texts={"s1": TEXT}, question_ids={"q01"})
     assert kept == [] and len(problems) == 4
+
+
+def test_a_german_rationale_is_enough():
+    # German only: no English rationale is asked for, and a stray one is not carried along.
+    kept, problems = validate_judgements({"judgements": [_j(rationale_en="Room shrinks.")]},
+                                         signal_texts={"s1": TEXT}, question_ids={"q01"})
+    assert not problems and kept[0].rationale_de == "Spielraum schrumpft."
+    assert not hasattr(kept[0], "rationale_en")
 
 
 def test_second_judgement_on_the_same_signal_and_question_dropped():
@@ -166,5 +174,5 @@ def test_schema_has_no_unsupported_keywords_and_enumerates_the_fifteen():
     assert item["properties"]["question_id"]["enum"] == [f"q{i:02d}" for i in range(1, 16)]
     assert item["properties"]["direction"]["enum"] == ["for", "against"]
     assert item["properties"]["strength"]["enum"] == ["weak", "moderate", "strong"]
-    assert set(item["required"]) == {"signal_id", "question_id", "direction", "strength", "quote",
-                                     "rationale_de", "rationale_en"}
+    assert set(item["required"]) == set(item["properties"]) == {
+        "signal_id", "question_id", "direction", "strength", "quote", "rationale_de"}

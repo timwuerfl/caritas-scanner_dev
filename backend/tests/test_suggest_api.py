@@ -47,7 +47,7 @@ async def client(db_session, session_factory):
 def _sugg(url="https://weyarn.test/aktuelles", *, status="pending", adopt_in_days=3, name="Gemeinde Weyarn"):
     now = utcnow()
     return SourceSuggestion(url=url, name=name, layer="gemeinden", scope="gemeinde", places=["Weyarn"],
-                            rationale_de="de", rationale_en="en", model="mock", status=status,
+                            rationale_de="de", model="mock", status=status,
                             suggested_at=now - timedelta(days=7 - adopt_in_days),
                             adopt_after=now + timedelta(days=adopt_in_days))
 
@@ -115,7 +115,7 @@ async def test_list_puts_pending_first_and_filters_by_status(client, db_session)
     items = (await client.get("/api/suggestions")).json()
     assert [i["name"] for i in items] == ["Bald", "Später", "Weg"]
     first = items[0]
-    assert set(first) >= {"id", "name", "url", "layer", "scope", "places", "rationale_de", "rationale_en", "method",
+    assert set(first) == {"id", "name", "url", "layer", "scope", "places", "rationale_de", "method",
                           "feed_url", "items_at_check", "status", "reason", "suggested_at", "adopt_after",
                           "resolved_at", "source_slug"}
     assert [i["name"] for i in (await client.get("/api/suggestions", params={"status": "declined"})).json()] == ["Weg"]
@@ -126,7 +126,7 @@ async def test_list_puts_pending_first_and_filters_by_status(client, db_session)
 async def test_run_returns_counts_and_refuses_a_concurrent_run(client, monkeypatch):
     async def fake(session):
         return [Candidate(name="Lokal", url="http://10.0.0.1/x", layer="gemeinden", scope="gemeinde", places=[],
-                          rationale_de="d", rationale_en="e")]
+                          rationale_de="d")]
 
     monkeypatch.setattr(run, "propose", fake)
     r = await client.post("/api/suggestions/run")

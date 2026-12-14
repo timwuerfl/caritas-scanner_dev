@@ -36,7 +36,6 @@ def _cited_signal(s: Signal) -> dict:
     return {
         "id": str(s.id),
         "headline_de": s.headline_de,
-        "headline_en": s.headline_en,
         "layer": s.source.layer if s.source else None,
         "source_name": s.source.name if s.source else None,
         "url": s.feed_item.url if s.feed_item else None,
@@ -47,7 +46,7 @@ def _cited_signal(s: Signal) -> dict:
 def _judgement_out(j: Judgement, signal: Signal | None) -> dict:
     return {
         "id": str(j.id), "question_id": j.question_id, "direction": j.direction, "strength": j.strength,
-        "weight": j.weight, "quote": j.quote, "rationale_de": j.rationale_de, "rationale_en": j.rationale_en,
+        "weight": j.weight, "quote": j.quote, "rationale_de": j.rationale_de,
         "model": j.model, "created_at": j.created_at.isoformat() if j.created_at else None,
         "signal": _cited_signal(signal) if signal is not None else None,
     }
@@ -55,7 +54,17 @@ def _judgement_out(j: Judgement, signal: Signal | None) -> dict:
 
 def _brief(d: Digest) -> dict:
     return {"id": str(d.id), "week": d.week.isoformat() if d.week else None, "created_at": d.created_at.isoformat(),
-            "model": d.model, "lead_de": d.lead_de, "lead_en": d.lead_en}
+            "model": d.model, "lead_de": d.lead_de}
+
+
+def _german_only(value):
+    """Reports written while the scanner was bilingual keep their English fields in the
+    stored payload; they are not served."""
+    if isinstance(value, dict):
+        return {k: _german_only(v) for k, v in value.items() if not k.endswith("_en")}
+    if isinstance(value, list):
+        return [_german_only(v) for v in value]
+    return value
 
 
 def _uuids(ids: set[str]) -> list[UUID]:
@@ -98,10 +107,9 @@ async def _full(session: AsyncSession, d: Digest) -> dict:
         judgements = {str(j.id): _judgement_out(j, s) for j, s in rows}
 
     return {
-        **payload,
+        **_german_only(payload),
         **_brief(d),
         "friday_de": d.friday_de if d.friday_de is not None else payload.get("friday_de"),
-        "friday_en": d.friday_en if d.friday_en is not None else payload.get("friday_en"),
         "friday_signal_ids": payload.get("friday_signal_ids", []),
         "signals": signals,
         "events": events,

@@ -31,7 +31,7 @@ can be anchored so that it still works in 2035 and 2040.
 
 You receive this cycle's founding signals (one per story, ranked by the scanner's
 score), the upcoming events and deadlines, and the topics whose volume moved most over
-the last four weeks. Write, in English AND German:
+the last four weeks. Write, in German:
 
 - lead: 3–4 sentences on what moved this cycle and why it matters for social provision
   in the county. Concrete, no throat-clearing.
@@ -73,9 +73,7 @@ async def _inputs(session: AsyncSession, since: datetime, signal_ids: list[UUID]
             "score": round(s.score, 4),
             "corroborations": stories[s.story_id].corroboration_count if s.story_id in stories else 0,
             "topics": [t.topic_code for t in s.topics],
-            "headline_en": s.headline_en,
             "headline_de": s.headline_de,
-            "summary_en": _truncate(s.summary_en),
             "summary_de": _truncate(s.summary_de),
         }
         for s, src in rows
@@ -160,7 +158,7 @@ async def write_digest(
         if cycle is not None:
             cycle.digest_ok = False
         return None
-    digest = Digest(cycle_id=cycle.id if cycle else None, lead_en=payload["lead_en"], lead_de=payload["lead_de"],
+    digest = Digest(cycle_id=cycle.id if cycle else None, lead_de=payload["lead_de"],
                     payload=payload, model=model)
     session.add(digest)
     if cycle is not None:

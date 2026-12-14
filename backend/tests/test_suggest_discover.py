@@ -21,8 +21,7 @@ PLACES = {"weyarn": "Weyarn", "gmund": "Gmund a. Tegernsee", "gmund a. tegernsee
 
 def _cand(**over) -> dict:
     base = {"name": "Gemeinde Weyarn – Aktuelles", "url": "https://www.weyarn.de/aktuelles", "layer": "gemeinden",
-            "scope": "gemeinde", "places": ["Weyarn"], "rationale_de": "Weyarn hat noch keine Quelle.",
-            "rationale_en": "Weyarn has no source yet."}
+            "scope": "gemeinde", "places": ["Weyarn"], "rationale_de": "Weyarn hat noch keine Quelle."}
     return {**base, **over}
 
 
@@ -53,6 +52,14 @@ def test_schema_has_no_count_keywords_the_api_rejects():
         assert kw not in text
 
 
+def test_schema_asks_for_a_german_rationale_only():
+    item = SCHEMA["properties"]["candidates"]["items"]
+    assert "rationale_de" in item["required"] and set(item["required"]) == set(item["properties"])
+    assert "rationale_en" not in item["properties"]
+    # A candidate with only the German rationale is complete.
+    assert parse_candidates({"candidates": [_cand()]}, PLACES)[0].rationale_de == "Weyarn hat noch keine Quelle."
+
+
 def test_the_seventeen_municipalities_are_seeded_places():
     seeds = load_seed(Path(__file__).resolve().parents[2] / "data" / "entities.yaml")
     places = {s.name for s in seeds if s.kind == "place"}
@@ -79,14 +86,14 @@ async def context(db_session):
     now = utcnow()
     db_session.add_all([
         SourceSuggestion(url="https://abgelehnt.test/x", name="Abgelehnt", layer="gemeinden", scope="gemeinde",
-                         rationale_de="r", rationale_en="r", model="mock", status="declined",
+                         rationale_de="r", model="mock", status="declined",
                          suggested_at=now, adopt_after=now + timedelta(days=7)),
-        Question(id="q01", sort=1, title_de="Verlieren die Gemeinden ihren Spielraum?", title_en="Room?",
-                 driver_de="d", driver_en="d", sources_de="s", for_label_de="f", for_label_en="f", for_de="f",
-                 for_en="f", against_label_de="a", against_label_en="a", against_de="a", against_en="a"),
-        Signal(source_id=src.id, headline_de="Kreistag erhöht die Kreisumlage", headline_en="Levy up",
+        Question(id="q01", sort=1, title_de="Verlieren die Gemeinden ihren Spielraum?",
+                 driver_de="d", sources_de="s", for_label_de="f", for_de="f",
+                 against_label_de="a", against_de="a"),
+        Signal(source_id=src.id, headline_de="Kreistag erhöht die Kreisumlage",
                signal_type="budget", is_founder=True, published_at=now),
-        Signal(source_id=src.id, headline_de="Nur eine Korroboration", headline_en="c",
+        Signal(source_id=src.id, headline_de="Nur eine Korroboration",
                signal_type="budget", is_founder=False, published_at=now),
     ])
     await db_session.commit()
@@ -96,6 +103,7 @@ async def context(db_session):
 async def test_prompt_names_gaps_questions_headlines_and_known_urls(context):
     system, user = await build_prompt(context)
     assert "web search" in system.lower() or "web_search" in system.lower()
+    assert "rationale_de" in system and "rationale_en" not in system and "English" not in system
     # Coverage per layer, collected sources only: landkreis 1, medien 0 (the uncollected one does not count).
     assert "landkreis: 1" in user and "medien: 0" in user
     # Per municipality, through aliases; zero-count ones named.

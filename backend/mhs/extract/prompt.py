@@ -8,12 +8,12 @@ from mhs.config import settings
 from mhs.db.models import FeedItem, Source
 
 _TOPIC_LINES = "\n".join(
-    f"  {vocab.FAMILIES[fam].en} ({fam}):\n" + "\n".join(
-        f"    {code} — {vocab.TOPICS[code].en} / {vocab.TOPICS[code].de}"
+    f"  {vocab.FAMILIES[fam].de} ({fam}):\n" + "\n".join(
+        f"    {code} — {vocab.TOPICS[code].de}"
         for code, f in vocab.TOPIC_FAMILY.items() if f == fam)
     for fam in vocab.FAMILIES
 )
-_TYPE_LINES = "\n".join(f"  {t} — {vocab.SIGNAL_TYPE_LABELS[t].en}" for t in vocab.SIGNAL_TYPES)
+_TYPE_LINES = "\n".join(f"  {t} — {vocab.SIGNAL_TYPE_LABELS[t].de}" for t in vocab.SIGNAL_TYPES)
 _RELATION_LINES = ", ".join(vocab.RELATIONS)
 
 SYSTEM_TEXT = f"""You are the extraction analyst of a horizon scanner for SOCIAL PROVISION in
@@ -42,7 +42,7 @@ obituaries, weather, church service times and parish festivities, opinion withou
 development, generic national news with no effect on the county. Most items are not
 signals; a thin accurate day beats a padded one.
 
-Write headline and summary in BOTH German and English. State what happened; no hedging.
+Write headline and summary in German. State what happened; no hedging.
 
 TOPICS — tag every topic that genuinely applies, from this list only (grouped by family):
 {_TOPIC_LINES}

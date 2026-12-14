@@ -50,11 +50,11 @@ def current_model() -> str:
 def signal_fields(s: Signal) -> list[str]:
     """Every text a quote may come from, each on its own: a quote must lie wholly within one.
     The source item's own title and text first, so the stored span is the source's wherever
-    it says the same thing; then the scanner's headline and summary in both languages.
+    it says the same thing; then the scanner's headline and summary.
     Needs `feed_item` loaded."""
     item = s.feed_item
     parts = (item.title if item else None, item.summary if item else None,
-             s.headline_de, s.summary_de, s.headline_en, s.summary_en)
+             s.headline_de, s.summary_de)
     return [p for p in parts if p]
 
 
@@ -191,7 +191,7 @@ async def judge_pending(session: AsyncSession, *, limit: int | None = None) -> J
                     session.add(Judgement(
                         signal_id=by_local[d.signal_id].id, question_id=d.question_id, direction=d.direction,
                         strength=d.strength, weight=vocab.STRENGTH_WEIGHTS[d.strength], quote=d.quote,
-                        rationale_de=d.rationale_de, rationale_en=d.rationale_en, model=model,
+                        rationale_de=d.rationale_de, model=model,
                     ))
                 for _, s in out.batch:
                     s.judged_by = model

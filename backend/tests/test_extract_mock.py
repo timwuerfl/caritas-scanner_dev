@@ -69,7 +69,8 @@ def test_mock_extracts_deadline_separately_from_start_date():
     assert str(ev.deadline) == "2026-10-30"
 
 
-def test_mock_returns_german_and_english_headlines_and_no_relations():
+def test_mock_returns_a_german_headline_and_no_relations():
     r = mock_extract("Jobcenter Miesbach: Bürgergeld wird Grundsicherungsgeld", "", "landkreis")
-    assert r.headline_de == "Jobcenter Miesbach: Bürgergeld wird Grundsicherungsgeld" and r.headline_en
+    assert r.headline_de == "Jobcenter Miesbach: Bürgergeld wird Grundsicherungsgeld"
+    assert not hasattr(r, "headline_en") and not hasattr(r, "summary_en")
     assert r.relations == ()

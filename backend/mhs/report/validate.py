@@ -1,6 +1,6 @@
 """Provenance validator for the Lagebericht: every signal, event, judgement and question id
-it cites must be one it was given, every layer and movement must be real, both languages
-must be present, and the Friday note must be the 2–4 paragraphs of plain prose it claims
+it cites must be one it was given, every layer and movement must be real, no text may be
+empty, and the Friday note must be the 2–4 paragraphs of plain prose it claims
 to be, resting on at least one signal. When the caller passes the numbers found in the
 input, a figure in the Friday note that the input does not contain is rejected too. The
 report is never stored with a dangling claim."""
@@ -37,14 +37,12 @@ class ReportQuestion(BaseModel):
     question_id: str
     movement: str
     note_de: str
-    note_en: str
     judgement_ids: list[str]
 
 
 class ReportItem(BaseModel):
     signal_id: str
     note_de: str
-    note_en: str
 
 
 class ReportSection(BaseModel):
@@ -54,25 +52,21 @@ class ReportSection(BaseModel):
 
 class ReportChain(BaseModel):
     title_de: str
-    title_en: str
     signal_ids: list[str]
 
 
 class ReportWatch(BaseModel):
     event_id: str
     why_de: str
-    why_en: str
 
 
 class ReportPayload(BaseModel):
     lead_de: str
-    lead_en: str
     questions: list[ReportQuestion]
     sections: list[ReportSection]
     chains: list[ReportChain]
     watch: list[ReportWatch]
     friday_de: str
-    friday_en: str
     friday_signal_ids: list[str]
 
 
@@ -143,9 +137,8 @@ def validate_report(
         raise ReportProvenanceError([f"shape: {'.'.join(map(str, e['loc']))} {e['msg']}" for e in exc.errors()]) from exc
 
     problems: list[str] = []
-    for field in ("lead_de", "lead_en"):
-        if not getattr(parsed, field).strip():
-            problems.append(f"{field} is empty")
+    if not parsed.lead_de.strip():
+        problems.append("lead_de is empty")
 
     for q in parsed.questions:
         if q.question_id not in question_ids:
@@ -155,8 +148,8 @@ def validate_report(
         for jid in q.judgement_ids:
             if jid not in judgement_ids:
                 problems.append(f"question {q.question_id} cites unknown judgement {jid!r}")
-        if not q.note_de.strip() or not q.note_en.strip():
-            problems.append(f"question {q.question_id} note missing a language")
+        if not q.note_de.strip():
+            problems.append(f"question {q.question_id} note is empty")
 
     for sec in parsed.sections:
         if sec.layer not in vocab.LAYERS:
@@ -164,21 +157,21 @@ def validate_report(
         for item in sec.items:
             if item.signal_id not in signal_ids:
                 problems.append(f"section {sec.layer} cites unknown signal {item.signal_id!r}")
-            if not item.note_de.strip() or not item.note_en.strip():
-                problems.append(f"note for {item.signal_id} missing a language")
+            if not item.note_de.strip():
+                problems.append(f"note for {item.signal_id} is empty")
 
     for chain in parsed.chains:
         for sid in chain.signal_ids:
             if sid not in signal_ids:
                 problems.append(f"chain {chain.title_de!r} cites unknown signal {sid!r}")
-        if not chain.title_de.strip() or not chain.title_en.strip():
-            problems.append(f"chain {chain.title_de or chain.title_en!r} missing a language")
+        if not chain.title_de.strip():
+            problems.append("chain title is empty")
 
     for w in parsed.watch:
         if w.event_id not in event_ids:
             problems.append(f"watch cites unknown event {w.event_id!r}")
-        if not w.why_de.strip() or not w.why_en.strip():
-            problems.append(f"watch {w.event_id} missing a language")
+        if not w.why_de.strip():
+            problems.append(f"watch {w.event_id} has no reason")
 
     if not parsed.friday_signal_ids:
         problems.append("friday_signal_ids is empty; the Friday note must rest on at least one signal")
@@ -186,14 +179,12 @@ def validate_report(
         if sid not in signal_ids:
             problems.append(f"friday_signal_ids cites unknown signal {sid!r}")
     problems += _friday_problems("friday_de", parsed.friday_de, numbers)
-    problems += _friday_problems("friday_en", parsed.friday_en, numbers)
 
     if problems:
         raise ReportProvenanceError(problems)
 
     out = parsed.model_dump()
-    for field in ("friday_de", "friday_en"):
-        out[field] = "\n\n".join(friday_paragraphs(out[field]))
+    out["friday_de"] = "\n\n".join(friday_paragraphs(out["friday_de"]))
     out["friday_signal_ids"] = _dedupe(out["friday_signal_ids"])
     for q in out["questions"]:
         q["judgement_ids"] = _dedupe(q["judgement_ids"])

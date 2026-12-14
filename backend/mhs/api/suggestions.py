@@ -33,7 +33,6 @@ class SuggestionOut(BaseModel):
     scope: str
     places: list[str]
     rationale_de: str
-    rationale_en: str
     method: str | None
     feed_url: str | None
     items_at_check: int | None
@@ -59,7 +58,7 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 def _out(s: SourceSuggestion, source_slug: str | None) -> SuggestionOut:
     return SuggestionOut(
         id=s.id, name=s.name, url=s.url, layer=s.layer, scope=s.scope, places=list(s.places or []),
-        rationale_de=s.rationale_de, rationale_en=s.rationale_en, method=s.method, feed_url=s.feed_url,
+        rationale_de=s.rationale_de, method=s.method, feed_url=s.feed_url,
         items_at_check=s.items_at_check, status=s.status, reason=s.reason, suggested_at=s.suggested_at,
         adopt_after=s.adopt_after, resolved_at=s.resolved_at, source_slug=source_slug,
     )

@@ -202,9 +202,7 @@ def mock_extract(title: str, summary: str, source_layer: str) -> ExtractionResul
 
     return ExtractionResult(
         is_signal=True,
-        headline_en=title.strip(),
         headline_de=title.strip(),
-        summary_en=(summary or "").strip()[:600],
         summary_de=(summary or "").strip()[:600],
         signal_type=stype,
         topics=tuple(topics),
@@ -227,9 +225,7 @@ def mock_digest(signals: list[dict], events: list[dict], movers: list[dict]) -> 
         by_layer.setdefault(s["layer"], []).append(s)
     sections = [
         {"layer": layer, "items": [
-            {"signal_id": s["id"],
-             "note_en": f"[mock] {s['headline_en'][:120]}",
-             "note_de": f"[mock] {s['headline_de'][:120]}"}
+            {"signal_id": s["id"], "note_de": f"[mock] {s['headline_de'][:120]}"}
             for s in items[:5]
         ]}
         for layer, items in by_layer.items()
@@ -237,14 +233,10 @@ def mock_digest(signals: list[dict], events: list[dict], movers: list[dict]) -> 
     top = signals[:2]
     n = len(signals)
     return {
-        "lead_en": f"[mock] {n} founding signals this cycle across {len(by_layer)} layers. "
-                   f"Highest-scoring: {' — '.join(s['headline_en'][:70] for s in top)}. "
-                   "Set ANTHROPIC_API_KEY for an analyst-written lead.",
         "lead_de": f"[mock] {n} neue Signale in diesem Zyklus über {len(by_layer)} Ebenen. "
                    f"Höchster Score: {' — '.join(s['headline_de'][:70] for s in top)}. "
                    "ANTHROPIC_API_KEY setzen für ein analytisch verfasstes Lagebild.",
         "sections": sections,
         "chains": [],
-        "watch": [{"event_id": e["id"], "why_en": "[mock] upcoming deadline", "why_de": "[mock] anstehende Frist"}
-                  for e in events[:5]],
+        "watch": [{"event_id": e["id"], "why_de": "[mock] anstehende Frist"} for e in events[:5]],
     }

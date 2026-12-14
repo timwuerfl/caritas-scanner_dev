@@ -44,8 +44,7 @@ Sozialraumlotsen", be designed and anchored so that it still works in 2035 and 2
 "Change" here means change in mandates, money, staffing, rules and legitimacy around
 social provision, not general local news.
 
-German is the primary language. Write each German field first, as German written for
-German readers (not a translation), then its English counterpart saying the same thing.
+Write every text field in German, as German written for German readers.
 
 The input (JSON) holds: the report day and its ISO week; this week's founding signals (one
 per story, ranked by the scanner's score); the fifteen monitoring questions, each with its
@@ -55,7 +54,7 @@ evidence for or against the question); the events, deadlines and watch windows o
 of the source collection.
 
 Write:
-- lead_de, lead_en: three or four sentences on what moved this week for the question above.
+- lead_de: three or four sentences on what moved this week for the question above.
   Concrete, no throat-clearing.
 - questions: only questions with judgements this week. Copy the movement given in the
   input. One or two sentences on what this week's evidence shows; cite the judgement ids
@@ -69,7 +68,7 @@ Write:
   each. An empty list is a fine answer.
 - watch: the events, deadlines and windows from the input that deserve attention in the
   coming weeks, each with why.
-- friday_de, friday_en: the team's weekly written update to the Caritas contact (rules below).
+- friday_de: the team's weekly written update to the Caritas contact (rules below).
 - friday_signal_ids: every signal the Friday note draws on.
 
 The Friday note is the part a person will send. Write it as a careful member of a
@@ -80,7 +79,7 @@ foresight team reporting to a client:
   tone, no superlatives, no filler ("spannende Entwicklungen", "es bleibt abzuwarten").
 - First, what the scanner saw this week: the two or three developments that matter most.
   Then what they may mean for the Sozialraumlotsen question; this is a reading, so write
-  "may" or "could", not "will". Then, only if the evidence raises one that the Caritas contact is
+  "kann" or "könnte", not "wird". Then, only if the evidence raises one that the Caritas contact is
   placed to answer, one open question, phrased without addressing them ("Offen ist, ob …",
   "Ist bekannt, ob …?"). Never more than one question.
 - Every factual sentence must rest on a signal listed in friday_signal_ids. If the week
@@ -158,9 +157,7 @@ async def _signals(session: AsyncSession, since: datetime, until: datetime) -> l
             "topics": [t.topic_code for t in s.topics],
             "published": _iso(s.published_at.date()) if s.published_at else None,
             "headline_de": s.headline_de,
-            "headline_en": s.headline_en,
             "summary_de": _truncate(s.summary_de),
-            "summary_en": _truncate(s.summary_en),
         }
         for s, src in rows
     ]
@@ -184,9 +181,8 @@ async def _questions(session: AsyncSession, since: datetime, until: datetime, mo
         bucket.append({"id": str(j.id), "signal_id": str(j.signal_id), "direction": j.direction,
                        "strength": j.strength, "quote": j.quote, "headline_de": headline})
     return [
-        {"id": q.id, "title_de": q.title_de, "title_en": q.title_en,
-         "for_label_de": q.for_label_de, "for_label_en": q.for_label_en,
-         "against_label_de": q.against_label_de, "against_label_en": q.against_label_en,
+        {"id": q.id, "title_de": q.title_de,
+         "for_label_de": q.for_label_de, "against_label_de": q.against_label_de,
          "movement": movements.get(q.id, "quiet"), "judgements": per_q.get(q.id, [])}
         for q in questions
     ]
@@ -202,10 +198,10 @@ async def _events(session: AsyncSession, today: date) -> list[dict]:
         )
     ).scalars().all()
     return [
-        {"id": str(e.id), "kind": e.kind, "origin": e.origin, "name_de": e.name, "name_en": e.name_en,
+        {"id": str(e.id), "kind": e.kind, "origin": e.origin, "name_de": e.name,
          "start_date": _iso(e.start_date), "end_date": _iso(e.end_date), "deadline": _iso(e.deadline),
          "place": e.place, "programme": e.programme, "organizer": e.organizer,
-         "note_de": e.note_de, "note_en": e.note_en, "signal_id": str(e.signal_id) if e.signal_id else None}
+         "note_de": e.note_de, "signal_id": str(e.signal_id) if e.signal_id else None}
         for e in rows
     ]
 
@@ -331,8 +327,8 @@ async def write_report(session: AsyncSession, *, today: date | None = None) -> D
     for q in payload["questions"]:
         q["movement"] = movements.get(q["question_id"], "quiet")
 
-    digest = Digest(week=_iso_monday(today), lead_de=payload["lead_de"], lead_en=payload["lead_en"],
-                    friday_de=payload["friday_de"], friday_en=payload["friday_en"], payload=payload, model=model)
+    digest = Digest(week=_iso_monday(today), lead_de=payload["lead_de"],
+                    friday_de=payload["friday_de"], payload=payload, model=model)
     session.add(digest)
     await session.commit()
     log.info("report written for week %s by %s (%d signals)", digest.week, model, len(signals))

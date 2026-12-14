@@ -1,5 +1,5 @@
-"""data/questions.yaml → the questions table. Fifteen questions, q01…q15, each with both
-languages of every field; anything else is refused at load time, not discovered in the UI."""
+"""data/questions.yaml → the questions table. Fifteen questions, q01…q15, each with every
+field filled; anything else is refused at load time, not discovered in the UI."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,9 +13,9 @@ from mhs.db.models import Question
 QUESTION_IDS: list[str] = [f"q{i:02d}" for i in range(1, 16)]
 
 FIELDS: tuple[str, ...] = (
-    "title_de", "title_en", "driver_de", "driver_en", "sources_de",
-    "for_label_de", "for_label_en", "for_de", "for_en",
-    "against_label_de", "against_label_en", "against_de", "against_en",
+    "title_de", "driver_de", "sources_de",
+    "for_label_de", "for_de",
+    "against_label_de", "against_de",
 )
 
 

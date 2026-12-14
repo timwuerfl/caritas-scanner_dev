@@ -24,9 +24,11 @@ def test_every_topic_has_a_family_and_33_topics():
     assert vocab.TOPICS["jugend-familie"].de == "Jugend, Familie & Kita"
 
 
-def test_every_label_is_bilingual():
+def test_every_label_is_german_and_only_german():
+    # Wrong: an English label creeping back in beside the German one.
+    assert vocab.Label._fields == ("de",)
     for table in (vocab.LAYERS, vocab.FAMILIES, vocab.TOPICS, vocab.SIGNAL_TYPE_LABELS, vocab.RELATIONS):
-        assert all(lbl.en.strip() and lbl.de.strip() for lbl in table.values())
+        assert all(lbl.de.strip() for lbl in table.values())
 
 
 def test_signal_types_are_the_twelve_from_the_spec_and_all_labelled():

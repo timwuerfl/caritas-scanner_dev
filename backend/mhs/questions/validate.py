@@ -1,6 +1,6 @@
 """Provenance validator for the judge. A judgement is kept only if it cites a signal of
 its own batch and a real question, uses the controlled direction and strength, carries
-both languages, and its quote lies wholly within ONE of that signal's texts (headline,
+a rationale, and its quote lies wholly within ONE of that signal's texts (headline,
 summary, source title, source text …) — compared after normalising case, whitespace,
 quotation marks and dashes, nothing else. A paraphrase, a translation, a quote stitched
 together with an ellipsis or glued across two fields is dropped and reported.
@@ -40,7 +40,6 @@ class JudgementDraft:
     strength: str
     quote: str
     rationale_de: str
-    rationale_en: str
 
 
 def _normalise_mapped(s: str) -> tuple[str, list[tuple[int, int]]]:
@@ -129,7 +128,6 @@ def validate_judgements(
         strength = _text(item, "strength").lower()
         quote = _text(item, "quote")
         rationale_de = _text(item, "rationale_de")
-        rationale_en = _text(item, "rationale_en")
 
         if sid not in signal_texts:
             problems.append(f"{tag}: signal {sid!r} is not in this batch")
@@ -143,8 +141,8 @@ def validate_judgements(
         if strength not in vocab.STRENGTH_WEIGHTS:
             problems.append(f"{tag}: strength {strength!r} not in {list(vocab.STRENGTH_WEIGHTS)}")
             continue
-        if not rationale_de or not rationale_en:
-            problems.append(f"{tag}: rationale missing in {'German' if not rationale_de else 'English'}")
+        if not rationale_de:
+            problems.append(f"{tag}: rationale missing")
             continue
         core = normalise(quote).strip(_EDGE)
         if len(core) < MIN_QUOTE_CHARS or len(core.split()) < MIN_QUOTE_WORDS:
@@ -162,5 +160,5 @@ def validate_judgements(
             continue
         seen.add((sid, qid))
         kept.append(JudgementDraft(signal_id=sid, question_id=qid, direction=direction, strength=strength,
-                                   quote=span, rationale_de=rationale_de, rationale_en=rationale_en))
+                                   quote=span, rationale_de=rationale_de))
     return kept, problems

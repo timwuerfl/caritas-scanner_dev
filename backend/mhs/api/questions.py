@@ -51,13 +51,11 @@ def judgement_out(j: Judgement, s: Signal) -> dict:
         "weight": j.weight,
         "quote": j.quote,
         "rationale_de": j.rationale_de,
-        "rationale_en": j.rationale_en,
         "model": j.model,
         "created_at": j.created_at.isoformat() if j.created_at else None,
         "signal": {
             "id": str(s.id),
             "headline_de": s.headline_de,
-            "headline_en": s.headline_en,
             "layer": s.source.layer if s.source else None,
             "source_name": s.source.name if s.source else None,
             "url": s.feed_item.url if s.feed_item else None,
@@ -75,10 +73,10 @@ def _shown() -> list:
 def _question_head(q: Question) -> dict:
     return {
         "id": q.id, "sort": q.sort,
-        "title_de": q.title_de, "title_en": q.title_en,
-        "driver_de": q.driver_de, "driver_en": q.driver_en,
-        "for_label_de": q.for_label_de, "for_label_en": q.for_label_en,
-        "against_label_de": q.against_label_de, "against_label_en": q.against_label_en,
+        "title_de": q.title_de,
+        "driver_de": q.driver_de,
+        "for_label_de": q.for_label_de,
+        "against_label_de": q.against_label_de,
     }
 
 
@@ -163,8 +161,8 @@ async def get_question(question_id: str, session: AsyncSession = Depends(get_ses
     return {
         **_question_head(q), **_tilt(series),
         "latest": evidence[:LATEST_PER_QUESTION],
-        "for_de": q.for_de, "for_en": q.for_en,
-        "against_de": q.against_de, "against_en": q.against_en,
+        "for_de": q.for_de,
+        "against_de": q.against_de,
         "sources_de": q.sources_de,
         "evidence": evidence,
     }

@@ -63,13 +63,13 @@ async def meta(session: AsyncSession = Depends(get_session)) -> dict:
         "extraction_model": settings.extraction_model if settings.llm_enabled else "mock",
         "digest_model": settings.digest_model if settings.llm_enabled else "mock",
         "embedding_model": settings.embedding_model,
-        "languages": ["en", "de"],
-        "layers": {k: {"en": v.en, "de": v.de} for k, v in vocab.LAYERS.items()},
-        "topics": {k: {"en": v.en, "de": v.de} for k, v in vocab.TOPICS.items()},
-        "families": {k: {"en": v.en, "de": v.de} for k, v in vocab.FAMILIES.items()},
+        "languages": ["de"],
+        "layers": {k: {"de": v.de} for k, v in vocab.LAYERS.items()},
+        "topics": {k: {"de": v.de} for k, v in vocab.TOPICS.items()},
+        "families": {k: {"de": v.de} for k, v in vocab.FAMILIES.items()},
         "topic_family": dict(vocab.TOPIC_FAMILY),
         "judge_model": settings.judge_model if settings.llm_enabled else "mock",
-        "signal_types": {k: {"en": v.en, "de": v.de} for k, v in vocab.SIGNAL_TYPE_LABELS.items()},
+        "signal_types": {k: {"de": v.de} for k, v in vocab.SIGNAL_TYPE_LABELS.items()},
         "last_cycle": _cycle_out(last) if last else None,
         "cycle_hour_utc": settings.cycle_hour_utc,
     }
@@ -133,19 +133,18 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
     from mhs.api.questions import list_questions
 
     moving = [
-        {k: q.get(k) for k in ("id", "title_de", "title_en", "movement", "balance", "for_label_de", "for_label_en",
-                               "against_label_de", "against_label_en")}
+        {k: q.get(k) for k in ("id", "title_de", "movement", "balance", "for_label_de", "against_label_de")}
         for q in await list_questions(session=session) if q.get("movement") != "quiet"
     ]
     return {
         "questions_moving": moving,
-        "report_lead": {"id": str(digest.id), "lead_de": digest.lead_de, "lead_en": digest.lead_en,
+        "report_lead": {"id": str(digest.id), "lead_de": digest.lead_de,
                         "week": digest.week.isoformat() if digest.week else None} if digest else None,
         "last_cycle": _cycle_out(last) if last else None,
         "top_stories": [signal_summary(s) for s in top],
         "layers": await _layer_volumes(session),
         "next_events": [event_out(e, e.signal) for e in events],
-        "latest_digest": {"id": str(digest.id), "lead_en": digest.lead_en, "lead_de": digest.lead_de,
+        "latest_digest": {"id": str(digest.id), "lead_de": digest.lead_de,
                           "created_at": digest.created_at.isoformat(), "model": digest.model} if digest else None,
         "movers": [m.__dict__ for m in movers[:8]],
         "totals": {
@@ -171,6 +170,7 @@ async def list_signals(
     min_score: float | None = None,
     q: str | None = None,
     since: date | None = None,
+    until: date | None = None,
     sort: str = Query("published", pattern="^(published|score)$"),
     page: int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=200),
@@ -191,10 +191,13 @@ async def list_signals(
         stmt = stmt.where(Signal.score >= min_score)
     if q:
         like = f"%{q}%"
-        stmt = stmt.where(or_(Signal.headline_en.ilike(like), Signal.headline_de.ilike(like),
-                              Signal.summary_de.ilike(like), Signal.summary_en.ilike(like)))
+        stmt = stmt.where(or_(Signal.headline_de.ilike(like), Signal.summary_de.ilike(like)))
     if since:
         stmt = stmt.where(Signal.published_at >= datetime.combine(since, datetime.min.time(), tzinfo=timezone.utc))
+    if until:
+        # Inclusive of the whole day: everything before the start of the day after it (UTC).
+        stmt = stmt.where(Signal.published_at < datetime.combine(
+            until + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc))
     total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
     rows = (
         await session.execute(
@@ -347,20 +350,20 @@ async def _digest_full(session: AsyncSession, d: Digest) -> dict:
         evs = {str(e.id): event_out(e, e.signal) for e in rows}
     return {
         "id": str(d.id), "created_at": d.created_at.isoformat(), "model": d.model,
-        "lead_en": d.lead_en, "lead_de": d.lead_de,
+        "lead_de": d.lead_de,
         "sections": [
             {"layer": sec["layer"], "items": [
-                {"signal": sigs.get(i["signal_id"]), "note_en": i["note_en"], "note_de": i["note_de"]}
+                {"signal": sigs.get(i["signal_id"]), "note_de": i["note_de"]}
                 for i in sec.get("items", []) if i["signal_id"] in sigs]}
             for sec in payload.get("sections", [])
         ],
         "chains": [
-            {"title_en": ch["title_en"], "title_de": ch["title_de"],
+            {"title_de": ch["title_de"],
              "signals": [sigs[i] for i in ch.get("signal_ids", []) if i in sigs]}
             for ch in payload.get("chains", [])
         ],
         "watch": [
-            {"event": evs.get(w["event_id"]), "why_en": w["why_en"], "why_de": w["why_de"]}
+            {"event": evs.get(w["event_id"]), "why_de": w["why_de"]}
             for w in payload.get("watch", []) if w["event_id"] in evs
         ],
     }
@@ -369,7 +372,7 @@ async def _digest_full(session: AsyncSession, d: Digest) -> dict:
 @router.get("/digests")
 async def list_digests(session: AsyncSession = Depends(get_session)) -> dict:
     rows = (await session.execute(select(Digest).order_by(desc(Digest.created_at)).limit(60))).scalars().all()
-    return {"items": [{"id": str(d.id), "created_at": d.created_at.isoformat(), "lead_en": d.lead_en,
+    return {"items": [{"id": str(d.id), "created_at": d.created_at.isoformat(),
                        "lead_de": d.lead_de, "model": d.model} for d in rows]}
 
 

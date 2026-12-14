@@ -1,6 +1,7 @@
 """The extraction payload is coerced defensively: tagging degrades, it never crashes,
 and nothing outside the vocabulary gets through."""
 from mhs import vocab
+from mhs.extract.prompt import SYSTEM_TEXT
 from mhs.extract.schema import EXTRACTION_SCHEMA, RelationDraft, from_payload
 
 _REL = {"a": "Jugendamt", "b": "Diakonie Rosenheim", "relation": "commissioning", "quote": "im Auftrag des Jugendamts"}
@@ -28,6 +29,18 @@ def test_schema_lists_the_five_entity_kinds_consequence_and_relations():
     assert "economic_materiality" not in props and "projects" not in props
     assert props["relations"]["items"]["properties"]["relation"]["enum"] == list(vocab.RELATIONS)
     assert props["topics"]["items"]["enum"] == list(vocab.TOPICS)
+
+
+def test_schema_and_prompt_ask_for_german_text_only():
+    # Wrong: paying for an English headline and summary on every item that nobody reads.
+    props = EXTRACTION_SCHEMA["properties"]
+    assert "headline_de" in props and "summary_de" in props
+    assert not [k for k in _walk_keys(EXTRACTION_SCHEMA) if k.endswith("_en")]
+    assert set(EXTRACTION_SCHEMA["required"]) == set(props)
+    assert "in German" in SYSTEM_TEXT and "English" not in SYSTEM_TEXT
+    # A stray English field from the model is ignored, not stored.
+    r = from_payload({"is_signal": True, "headline_de": "Kreistag tagt", "headline_en": "County council meets"})
+    assert r.headline_de == "Kreistag tagt" and not hasattr(r, "headline_en")
 
 
 def test_from_payload_keeps_valid_relations_and_drops_invalid_ones():

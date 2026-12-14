@@ -96,7 +96,7 @@ async def suggest_cycle(session_factory: async_sessionmaker[AsyncSession],
                         known_keys.add(suggest_key(v.url))
                 session.add(SourceSuggestion(
                     url=url, name=cand.name, layer=cand.layer, scope=cand.scope, places=list(cand.places),
-                    rationale_de=cand.rationale_de, rationale_en=cand.rationale_en,
+                    rationale_de=cand.rationale_de,
                     method=v.method if status == "pending" else None,
                     feed_url=v.feed_url if status == "pending" else None,
                     items_at_check=v.items,

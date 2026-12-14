@@ -7,7 +7,7 @@ from mhs.db.models import Signal, SignalTopic, Source, TrendCell
 
 
 async def _sig(db_session, src, when, topics):
-    s = Signal(source_id=src.id, headline_en="h", headline_de="h", signal_type="announcement",
+    s = Signal(source_id=src.id, headline_de="h", signal_type="announcement",
                published_at=when, is_founder=True)
     db_session.add(s)
     await db_session.flush()
@@ -24,7 +24,7 @@ async def test_trend_cells_group_by_iso_week_topic_and_layer_and_count_founders_
     monday = datetime(2026, 8, 17, 12, tzinfo=timezone.utc)  # ISO week starting 2026-08-17
     await _sig(db_session, src, monday, ["umlagen", "haushalt"])
     await _sig(db_session, src, monday + timedelta(days=3), ["umlagen"])
-    dup = Signal(source_id=src.id, headline_en="h", headline_de="h", signal_type="announcement",
+    dup = Signal(source_id=src.id, headline_de="h", signal_type="announcement",
                  published_at=monday, is_founder=False)
     db_session.add(dup)
     await db_session.flush()

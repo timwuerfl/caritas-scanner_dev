@@ -63,7 +63,7 @@ async def test_mock_cycle_produces_signals_stories_judgements_and_trends_but_no_
     assert by_topic["umlagen"].consequence > 0 and by_topic["umlagen"].regional_relevance == 1.0
     assert all(s.judged_by == "mock" for s in signals)
     judgements = (await db_session.execute(select(Judgement))).scalars().all()
-    texts = {str(s.id): " ".join(filter(None, [s.headline_de, s.summary_de, s.headline_en, s.summary_en])) for s in signals}
+    texts = {str(s.id): " ".join(filter(None, [s.headline_de, s.summary_de])) for s in signals}
     assert judgements and all(j.quote and str(j.signal_id) in texts for j in judgements)
     assert any(j.question_id == "q02" and j.direction == "for" for j in judgements)  # Kreisumlage rise
     assert (await db_session.execute(select(Story))).scalars().all()

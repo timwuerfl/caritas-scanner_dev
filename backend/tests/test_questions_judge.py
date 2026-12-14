@@ -47,10 +47,10 @@ def test_load_questions_rejects_a_duplicate_or_missing_question(tmp_path):
 async def test_upsert_questions_is_idempotent_and_updates_text(db_session):
     qs = load_questions(DATA / "questions.yaml")
     assert await upsert_questions(db_session, qs) == 15
-    qs[0] = {**qs[0], "title_en": "Changed"}
+    qs[0] = {**qs[0], "title_de": "Geändert"}
     assert await upsert_questions(db_session, qs) == 0
     assert (await db_session.execute(select(func.count(Question.id)))).scalar_one() == 15
-    assert (await db_session.get(Question, "q01")).title_en == "Changed"
+    assert (await db_session.get(Question, "q01")).title_de == "Geändert"
 
 
 # ---------------------------------------------------------------------------
@@ -71,8 +71,8 @@ async def _signal(db, headline_de, summary_de=None, *, relevance=1.0, layer="lan
                     url=f"https://q.test/{key}", canonical_url=f"https://q.test/{key}", content_hash=key)
     db.add(item)
     await db.flush()
-    sig = Signal(feed_item_id=item.id, source_id=src.id, headline_de=headline_de, headline_en=f"EN: {headline_de}",
-                 summary_de=summary_de, summary_en=None, signal_type="decision", regional_relevance=relevance,
+    sig = Signal(feed_item_id=item.id, source_id=src.id, headline_de=headline_de,
+                 summary_de=summary_de, signal_type="decision", regional_relevance=relevance,
                  is_founder=founder, published_at=published or datetime.now(timezone.utc))
     db.add(sig)
     await db.commit()
@@ -98,7 +98,7 @@ async def test_mock_judges_a_kreisumlage_founder_with_a_verbatim_quote(db_sessio
     j = q02[0]
     assert j.direction == "for" and j.strength == "moderate" and j.weight == 2 and j.model == "mock"
     assert j.quote in (sig.headline_de + "\n" + (sig.summary_de or ""))
-    assert j.rationale_de and j.rationale_en
+    assert j.rationale_de
     await db_session.refresh(sig)
     assert sig.judged_by == "mock" and sig.judged_at is not None
 
@@ -154,8 +154,8 @@ async def test_signal_text_joins_headlines_summaries_and_the_source_item(db_sess
     loaded = (await db_session.execute(select(Signal).where(Signal.id == sig.id))).scalar_one()
     await db_session.refresh(loaded, ["feed_item"])
     t = signal_text(loaded)
-    for part in ("Kopfzeile DE", "Zusammenfassung DE", "EN: Kopfzeile DE", "Originaltitel", "Originaltext aus der Quelle"):
-        assert part in t
+    # The source's own title and text first, then the scanner's German headline and summary.
+    assert t == "Originaltitel\nOriginaltext aus der Quelle\nKopfzeile DE\nZusammenfassung DE"
 
 
 # ---------------------------------------------------------------------------
@@ -191,8 +191,12 @@ async def test_live_wiring_model_fallback_cached_questions_and_source_text(db_se
     for i in range(1, 16):
         assert f"q{i:02d}" in sys_text
     # The fifteen live in the cached system block, the batch in the user message — never the reverse.
-    assert "Are municipalities losing discretionary capacity" in sys_text
-    assert "Are municipalities losing discretionary capacity" not in seen["user"]
+    assert "Verlieren die Gemeinden ihren Spielraum für soziale und präventive Arbeit?" in sys_text
+    assert "Verlieren die Gemeinden ihren Spielraum" not in seen["user"]
+    # German only: each question is shown once, in German, and no English rationale is asked for.
+    assert "Are municipalities losing discretionary capacity" not in sys_text
+    assert "„Spielraum schrumpft“: Haushaltssperre, Kürzung freiwilliger Leistungen" in sys_text
+    assert "rationale_en" not in sys_text and "rationale_en" not in str(seen["schema"])
     assert "52 Punkte" not in sys_text
     assert "auf 52 Punkte erhöht" in seen["user"]
     assert seen["schema"]["properties"]["judgements"]["type"] == "array"
@@ -209,11 +213,11 @@ async def test_live_keeps_valid_drops_paraphrase_and_foreign_ids(db_session, mon
     async def fake_live(system, user):
         return {"judgements": [
             {"signal_id": "s1", "question_id": "q02", "direction": "for", "strength": "strong",
-             "quote": "Hausham streicht deshalb den Zuschuss", "rationale_de": "Umlage verdrängt.", "rationale_en": "Levy crowds out."},
+             "quote": "Hausham streicht deshalb den Zuschuss", "rationale_de": "Umlage verdrängt."},
             {"signal_id": "s1", "question_id": "q01", "direction": "for", "strength": "moderate",
-             "quote": "Gemeinden verlieren Spielraum", "rationale_de": "x", "rationale_en": "x"},  # paraphrase
+             "quote": "Gemeinden verlieren Spielraum", "rationale_de": "x"},  # paraphrase
             {"signal_id": "s7", "question_id": "q02", "direction": "for", "strength": "weak",
-             "quote": "Der Kreistag hat die Kreisumlage", "rationale_de": "x", "rationale_en": "x"},  # not in batch
+             "quote": "Der Kreistag hat die Kreisumlage", "rationale_de": "x"},  # not in batch
         ]}
 
     monkeypatch.setattr(judge, "_judge_live", fake_live)
@@ -239,7 +243,7 @@ async def test_new_judge_model_rereads_and_replaces_the_old_reading(db_session, 
 
     async def fake_live(system, user):
         return {"judgements": [{"signal_id": "s1", "question_id": "q02", "direction": "for", "strength": "strong",
-                                "quote": "beschließt höhere Kreisumlage", "rationale_de": "a", "rationale_en": "b"}]}
+                                "quote": "beschließt höhere Kreisumlage", "rationale_de": "a"}]}
 
     monkeypatch.setattr(judge, "_judge_live", fake_live)
     stats = await judge_pending(db_session)
@@ -257,7 +261,7 @@ async def test_mock_run_never_touches_a_live_judged_signal(db_session):
     sig = await _signal(db_session, "Kreistag Miesbach beschließt höhere Kreisumlage für 2027")
     sig.judged_by, sig.judged_at = settings.judge_model, datetime.now(timezone.utc)
     db_session.add(Judgement(signal_id=sig.id, question_id="q01", direction="against", strength="strong", weight=3,
-                             quote="beschließt höhere Kreisumlage für 2027", rationale_de="a", rationale_en="b",
+                             quote="beschließt höhere Kreisumlage für 2027", rationale_de="a",
                              model=settings.judge_model))
     await db_session.commit()
     stats = await judge_pending(db_session)  # conftest: no key, mock mode
@@ -280,7 +284,7 @@ async def test_live_quote_straddling_headline_and_summary_is_dropped(db_session,
     async def fake_live(system, user):
         return {"judgements": [{"signal_id": "s1", "question_id": "q01", "direction": "for", "strength": "strong",
                                 "quote": "verhängt Haushaltssperre Für freiwillige Leistungen",
-                                "rationale_de": "a", "rationale_en": "b"}]}
+                                "rationale_de": "a"}]}
 
     monkeypatch.setattr(judge, "_judge_live", fake_live)
     stats = await judge_pending(db_session)
@@ -300,7 +304,7 @@ async def test_live_stores_the_source_span_verbatim(db_session, monkeypatch):
     async def fake_live(system, user):
         return {"judgements": [{"signal_id": "s1", "question_id": "q08", "direction": "for", "strength": "weak",
                                 "quote": 'die hauptstrasse "gefährlich für senioren"',
-                                "rationale_de": "a", "rationale_en": "b"}]}
+                                "rationale_de": "a"}]}
 
     monkeypatch.setattr(judge, "_judge_live", fake_live)
     stats = await judge_pending(db_session)

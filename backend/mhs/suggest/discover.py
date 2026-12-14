@@ -56,9 +56,8 @@ SCHEMA: dict[str, Any] = {
                     "scope": {"type": "string", "enum": list(vocab.SCOPES)},
                     "places": {"type": "array", "items": {"type": "string"}},
                     "rationale_de": {"type": "string"},
-                    "rationale_en": {"type": "string"},
                 },
-                "required": ["name", "url", "layer", "scope", "places", "rationale_de", "rationale_en"],
+                "required": ["name", "url", "layer", "scope", "places", "rationale_de"],
                 "additionalProperties": False,
             },
         },
@@ -76,7 +75,6 @@ class Candidate:
     scope: str
     places: list[str]
     rationale_de: str
-    rationale_en: str
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +124,7 @@ def parse_candidates(payload: Any, place_index: dict[str, str], *, limit: int | 
             if hit and hit not in places:
                 places.append(hit)
         out.append(Candidate(name=name[:300], url=url, layer=layer, scope=scope, places=places,
-                             rationale_de=rationale_de[:2000], rationale_en=_text(c.get("rationale_en"))[:2000]))
+                             rationale_de=rationale_de[:2000]))
     return out
 
 
@@ -144,7 +142,7 @@ async def _place_index(session: AsyncSession) -> dict[str, str]:
     return index
 
 
-_LAYER_LINES = "\n".join(f"  {code} — {lbl.en} / {lbl.de}" for code, lbl in vocab.LAYERS.items())
+_LAYER_LINES = "\n".join(f"  {code} — {lbl.de}" for code, lbl in vocab.LAYERS.items())
 
 
 def _system(place_names: list[str]) -> str:
@@ -187,8 +185,8 @@ For each candidate:
 - scope: the level the source speaks for, one of {", ".join(vocab.SCOPES)};
 - places: the places it covers, using ONLY names from this closed list (empty if none applies):
   {", ".join(place_names)};
-- rationale_de and rationale_en: one sentence each, the same content in German and in English —
-  what the source publishes and which gap or monitoring question it serves.
+- rationale_de: one sentence in German — what the source publishes and which gap or
+  monitoring question it serves.
 
 Return only the JSON object."""
 
@@ -218,7 +216,7 @@ async def _build(session: AsyncSession) -> tuple[str, str, dict[str, str]]:
     known = sorted(await known_urls(session))
 
     lines = ["COVERAGE — collected sources per layer:"]
-    lines += [f"  {code}: {int(per_layer.get(code, 0))} ({lbl.en} / {lbl.de})" for code, lbl in vocab.LAYERS.items()]
+    lines += [f"  {code}: {int(per_layer.get(code, 0))} ({lbl.de})" for code, lbl in vocab.LAYERS.items()]
     lines += ["", "COVERAGE — collected sources per municipality:"]
     lines += [f"  {m}: {n}" for m, n in per_place.items()]
     lines.append("Municipalities with NO collected source: " + (", ".join(zero) if zero else "none"))

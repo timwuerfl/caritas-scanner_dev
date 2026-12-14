@@ -104,7 +104,6 @@ class SourceSuggestion(Base):
     authority: Mapped[str] = mapped_column(String(16), default="medium")
     places: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # seeded place names only
     rationale_de: Mapped[str] = mapped_column(Text)
-    rationale_en: Mapped[str] = mapped_column(Text)
     method: Mapped[str | None] = mapped_column(String(16), nullable=True)  # rss | page, from the verdict
     feed_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     items_at_check: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -190,9 +189,7 @@ class Signal(Base):
     )
     is_founder: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
 
-    headline_en: Mapped[str] = mapped_column(String(600))
     headline_de: Mapped[str] = mapped_column(String(600))
-    summary_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary_de: Mapped[str | None] = mapped_column(Text, nullable=True)
     signal_type: Mapped[str] = mapped_column(String(32), index=True)
     places_text: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
@@ -275,11 +272,9 @@ class Event(Base):
     origin: Mapped[str] = mapped_column(String(8), default="signal")  # report | signal
     kind: Mapped[str] = mapped_column(String(10), default="event")  # vocab.EVENT_KINDS
     name: Mapped[str] = mapped_column(String(400))  # German (or as written in the source)
-    name_en: Mapped[str | None] = mapped_column(String(400), nullable=True)
     place: Mapped[str | None] = mapped_column(String(160), nullable=True)  # entity slug
     programme: Mapped[str | None] = mapped_column(String(160), nullable=True)  # entity slug
     note_de: Mapped[str | None] = mapped_column(Text, nullable=True)
-    note_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     brief_ref: Mapped[str | None] = mapped_column(String(32), nullable=True)
     organizer: Mapped[str | None] = mapped_column(String(300), nullable=True)
     location: Mapped[str | None] = mapped_column(String(300), nullable=True)
@@ -324,7 +319,6 @@ class Digest(Base):
     cycle_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("cycles.id", ondelete="SET NULL"), nullable=True
     )
-    lead_en: Mapped[str] = mapped_column(Text)
     lead_de: Mapped[str] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSONB)
     model: Mapped[str] = mapped_column(String(64))
@@ -332,7 +326,6 @@ class Digest(Base):
     week: Mapped[date | None] = mapped_column(Date, nullable=True)  # ISO week Monday
     # The weekly written update to Caritas (the Freitagsnotiz).
     friday_de: Mapped[str | None] = mapped_column(Text, nullable=True)
-    friday_en: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class TrendCell(Base):
@@ -360,18 +353,12 @@ class Question(Base):
     id: Mapped[str] = mapped_column(String(8), primary_key=True)  # q01 … q15
     sort: Mapped[int] = mapped_column(Integer)
     title_de: Mapped[str] = mapped_column(Text)
-    title_en: Mapped[str] = mapped_column(Text)
     driver_de: Mapped[str] = mapped_column(Text)
-    driver_en: Mapped[str] = mapped_column(Text)
     sources_de: Mapped[str] = mapped_column(Text)
     for_label_de: Mapped[str] = mapped_column(String(120))
-    for_label_en: Mapped[str] = mapped_column(String(120))
     for_de: Mapped[str] = mapped_column(Text)
-    for_en: Mapped[str] = mapped_column(Text)
     against_label_de: Mapped[str] = mapped_column(String(120))
-    against_label_en: Mapped[str] = mapped_column(String(120))
     against_de: Mapped[str] = mapped_column(Text)
-    against_en: Mapped[str] = mapped_column(Text)
 
 
 class Judgement(Base):
@@ -391,7 +378,6 @@ class Judgement(Base):
     weight: Mapped[int] = mapped_column(Integer)
     quote: Mapped[str] = mapped_column(Text)
     rationale_de: Mapped[str] = mapped_column(Text)
-    rationale_en: Mapped[str] = mapped_column(Text)
     model: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -438,7 +424,6 @@ class Edge(Base):
         UUID(as_uuid=True), ForeignKey("signals.id", ondelete="CASCADE"), nullable=True, index=True
     )
     evidence_de: Mapped[str | None] = mapped_column(Text, nullable=True)
-    evidence_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     quote: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence: Mapped[str] = mapped_column(String(8), default="medium")  # high | medium | low
     brief_ref: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -457,7 +442,6 @@ class ForumProfile(Base):
     attendance_visible: Mapped[bool] = mapped_column(Boolean, default=False)
     public_minutes: Mapped[bool] = mapped_column(Boolean, default=False)
     treatment_de: Mapped[str] = mapped_column(Text)
-    treatment_en: Mapped[str] = mapped_column(Text)
     brief_ref: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
@@ -470,7 +454,5 @@ class NetworkGap(Base):
     sort: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(16))  # missing_edge | not_found | interview
     title_de: Mapped[str] = mapped_column(Text)
-    title_en: Mapped[str] = mapped_column(Text)
     detail_de: Mapped[str] = mapped_column(Text)
-    detail_en: Mapped[str] = mapped_column(Text)
     actor_slugs: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)

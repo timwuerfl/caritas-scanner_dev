@@ -52,7 +52,6 @@ async def load_network(session: AsyncSession, path: Path) -> dict[str, int]:
         edge.confidence = row.get("confidence", "medium")
         edge.brief_ref = row.get("brief_ref")
         edge.evidence_de = row.get("evidence_de")
-        edge.evidence_en = row.get("evidence_en")
     await session.flush()
 
     forum_rows = raw.get("forums", []) or []
@@ -66,7 +65,6 @@ async def load_network(session: AsyncSession, path: Path) -> dict[str, int]:
         profile.attendance_visible = bool(row.get("attendance_visible", False))
         profile.public_minutes = bool(row.get("public_minutes", False))
         profile.treatment_de = row["treatment_de"]
-        profile.treatment_en = row["treatment_en"]
         profile.brief_ref = row.get("brief_ref")
     await session.flush()
 
@@ -78,9 +76,7 @@ async def load_network(session: AsyncSession, path: Path) -> dict[str, int]:
                 sort=sort,
                 kind=row["kind"],
                 title_de=row["title_de"],
-                title_en=row["title_en"],
                 detail_de=row["detail_de"],
-                detail_en=row["detail_en"],
                 actor_slugs=list(row.get("actors", []) or []),
             )
         )

@@ -99,7 +99,7 @@ async def _signal(session, **overrides) -> Signal:
     session.add(src)
     await session.flush()
     fields = dict(
-        source_id=src.id, headline_en="X", headline_de="X", signal_type="decision",
+        source_id=src.id, headline_de="X", signal_type="decision",
         authority=1.0, regional_relevance=1.0, novelty=1.0, consequence=1.0, forward_lag=1.0,
         score=0.5, published_at=utcnow(), is_founder=True,
     )
@@ -264,6 +264,12 @@ async def test_network_api_shape_from_the_seed(db_session, net_client):
     forum = next(f for f in body["forums"] if f["slug"] == "sozialbeirat")
     assert forum["convener_de"] == "Landkreis / Fachstelle für Soziales und Senioren"
     assert forum["attendance_visible"] is False
+    assert forum["treatment_de"].startswith("Hohe Priorität")
+
+    # German only: edges, forums and gaps carry their German text and no English counterpart.
+    assert all(e["evidence_de"] for e in body["edges"]) and all(g["title_de"] and g["detail_de"] for g in body["gaps"])
+    for row in body["edges"] + body["forums"] + body["gaps"]:
+        assert not [k for k in row if k.endswith("_en")]
 
     gap = next(g for g in body["gaps"] if g["kind"] == "missing_edge")
     assert gap["actor_slugs"] == ["caritas-zentrum-miesbach", "sozialraumlotsen", "landratsamt-miesbach"]
@@ -274,7 +280,7 @@ async def test_network_api_drops_a_gap_actor_slug_that_is_not_an_entity(db_sessi
     db_session.add(ent)
     await db_session.flush()
     db_session.add(NetworkGap(
-        sort=0, kind="interview", title_de="t", title_en="t", detail_de="d", detail_en="d",
+        sort=0, kind="interview", title_de="t", detail_de="d",
         actor_slugs=["real-one", "ghost-slug-does-not-exist"],
     ))
     await db_session.commit()
@@ -293,7 +299,7 @@ async def test_network_api_signal_edge_carries_its_signal_and_signals_30d_counts
     b = Entity(slug="b-org", kind="organisation", name="B", actor_kind="other", seeded=True)
     db_session.add_all([a, b])
     await db_session.flush()
-    sig = await _signal(db_session, headline_de="Beschluss", headline_en="Decision")
+    sig = await _signal(db_session, headline_de="Beschluss")
     db_session.add(Edge(a_entity_id=a.id, b_entity_id=b.id, relation="funding", origin="signal",
                         signal_id=sig.id, quote="Q", confidence="medium"))
     db_session.add(SignalEntity(signal_id=sig.id, entity_id=a.id))
@@ -303,7 +309,7 @@ async def test_network_api_signal_edge_carries_its_signal_and_signals_30d_counts
     body = (await net_client.get("/api/network")).json()
     [edge] = body["edges"]
     assert edge["origin"] == "signal" and edge["a"] == "a-org" and edge["b"] == "b-org"
-    assert edge["signal"]["headline_de"] == "Beschluss"
+    assert edge["signal"]["headline_de"] == "Beschluss" and "headline_en" not in edge["signal"]
     by_slug = {n["slug"]: n for n in body["nodes"]}
     assert by_slug["a-org"]["signals_30d"] == 1
     assert by_slug["b-org"]["signals_30d"] == 0

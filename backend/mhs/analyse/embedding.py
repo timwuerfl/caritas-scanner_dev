@@ -1,5 +1,4 @@
-"""Local multilingual sentence embeddings (German corpus; English fields are
-translations, not evidence, so they are not embedded)."""
+"""Local multilingual sentence embeddings over the German headline and summary."""
 from __future__ import annotations
 
 from functools import lru_cache

@@ -20,9 +20,19 @@ from mhs.db.engine import get_session
 from mhs.db.models import Cycle, Digest, Edge, Entity, Event, FeedItem, Judgement, Question, Signal, Source
 from mhs.report import run as report_run
 from mhs.report.run import write_report
+from mhs.report.schema import REPORT_SCHEMA
 from mhs.report.validate import friday_paragraphs
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+
+
+def _english_keys(node) -> list[str]:
+    """Every key ending in _en anywhere in a JSON-like value."""
+    if isinstance(node, dict):
+        return [k for k in node if k.endswith("_en")] + [k for v in node.values() for k in _english_keys(v)]
+    if isinstance(node, list):
+        return [k for v in node for k in _english_keys(v)]
+    return []
 TODAY = date(2026, 10, 15)  # a Thursday
 NOW = datetime(2026, 10, 15, 16, 0, tzinfo=timezone.utc)
 UTC = timezone.utc
@@ -37,7 +47,7 @@ def _questions() -> list[Question]:
 def _signal(src: Source, headline: str, *, created: datetime, founder: bool = True, score: float = 0.5,
             item: FeedItem | None = None) -> Signal:
     return Signal(source_id=src.id, feed_item_id=item.id if item else None, headline_de=headline,
-                  headline_en=f"EN {headline}", summary_de=f"Zusammenfassung: {headline}", summary_en="Summary",
+                  summary_de=f"Zusammenfassung: {headline}",
                   signal_type="decision", score=score, is_founder=founder, published_at=created, created_at=created)
 
 
@@ -62,10 +72,10 @@ async def _world(db_session, now: datetime) -> dict:
     db_session.add_all([founder, second, member, old])
     await db_session.flush()
     j_now = Judgement(signal_id=second.id, question_id="q03", direction="against", strength="moderate", weight=2,
-                      quote="Stelle bis 2027 befristet verlängert", rationale_de="r", rationale_en="r", model="claude-sonnet-5-5",
+                      quote="Stelle bis 2027 befristet verlängert", rationale_de="r", model="claude-sonnet-5-5",
                       created_at=now - timedelta(days=1))
     j_old = Judgement(signal_id=old.id, question_id="q03", direction="for", strength="strong", weight=3,
-                      quote="Alte Meldung", rationale_de="r", rationale_en="r", model="claude-sonnet-5-5",
+                      quote="Alte Meldung", rationale_de="r", model="claude-sonnet-5-5",
                       created_at=now - timedelta(days=9))
     a = Entity(slug="landkreis-miesbach", kind="place", name="Landkreis Miesbach")
     b = Entity(slug="sozialraumlotsen", kind="programme", name="Interkommunale Sozialraumlotsen")
@@ -98,14 +108,13 @@ def movements(monkeypatch):
 def _valid(w: dict, *, judgement_ids=None) -> dict:
     f = str(w["founder"].id)
     return {
-        "lead_de": "Der Kreistag hat die Kreisumlage beschlossen.", "lead_en": "The Kreistag set the levy.",
-        "questions": [{"question_id": "q03", "movement": "for", "note_de": "n", "note_en": "n",
+        "lead_de": "Der Kreistag hat die Kreisumlage beschlossen.",
+        "questions": [{"question_id": "q03", "movement": "for", "note_de": "n",
                        "judgement_ids": judgement_ids if judgement_ids is not None else [str(w["j_now"].id)]}],
-        "sections": [{"layer": "landkreis", "items": [{"signal_id": f, "note_de": "n", "note_en": "n"}]}],
+        "sections": [{"layer": "landkreis", "items": [{"signal_id": f, "note_de": "n"}]}],
         "chains": [],
         "watch": [],
         "friday_de": "Der Kreistag hat die Kreisumlage für 2027 beschlossen.\n\nFür die Lotsen kann das enger werden.",
-        "friday_en": "The Kreistag set the 2027 levy.\n\nFor the Lotsen this may tighten things.",
         "friday_signal_ids": [f],
     }
 
@@ -122,7 +131,8 @@ async def test_mock_report_written_with_friday(db_session, movements):
     assert d.week == date(2026, 10, 12)  # ISO Monday of the Thursday
     assert movements == [TODAY]
     paras_de = friday_paragraphs(d.friday_de)
-    assert len(paras_de) >= 2 and len(friday_paragraphs(d.friday_en)) >= 2
+    assert len(paras_de) >= 2
+    assert _english_keys(d.payload) == []  # German only: nothing English is written or stored
     assert "Diese Woche" in paras_de[0] and paras_de[1].startswith("Für die Frage der Sozialraumlotsen")
     # The question with most judgements this week is q03; the note names it.
     assert "Wird aus dem Projekt Sozialraumlotsen vor Förderende eine reguläre Struktur?" in paras_de[1]
@@ -211,6 +221,10 @@ async def test_live_inputs_are_this_weeks_founders_judgements_and_next_30_days(d
 
     assert calls[0]["model"] == settings.digest_model
     assert "Caritas-Zentrum Miesbach" in calls[0]["system"] and "friday_de" in calls[0]["system"]
+    # German only: the model is neither shown nor asked for English text.
+    assert _english_keys(inputs) == [] and _english_keys(calls[0]["schema"]) == []
+    assert calls[0]["schema"] is REPORT_SCHEMA and "_en" not in calls[0]["system"]
+    assert "English" not in calls[0]["system"]
 
 
 async def test_live_retry_carries_the_problems_and_records_the_model(db_session, movements, live):
@@ -263,7 +277,7 @@ async def test_question_movements_feed_balance_with_signal_dates(db_session, mon
     w = await _world(db_session, NOW)
     # The same signal read again by a newer judge model counts once (the newest reading).
     db_session.add(Judgement(signal_id=w["second"].id, question_id="q03", direction="for", strength="strong",
-                             weight=3, quote="Stelle", rationale_de="r", rationale_en="r", model="judge-v2",
+                             weight=3, quote="Stelle", rationale_de="r", model="judge-v2",
                              created_at=NOW - timedelta(hours=1)))
     await db_session.commit()
 
@@ -325,7 +339,7 @@ async def test_reports_api_serves_the_report_with_resolved_citations(client, db_
     now = datetime.now(UTC)
     w = await _world(db_session, now)
     await load_calendar(db_session, DATA / "calendar.yaml")
-    db_session.add(Digest(lead_de="Alter Tagesdigest", lead_en="old", payload={}, model="mock", week=None))
+    db_session.add(Digest(lead_de="Alter Tagesdigest", payload={}, model="mock", week=None))
     # An extracted deadline, so the watch list is not empty whatever day the suite runs on.
     db_session.add(Event(signal_id=w["founder"].id, name="Antragsfrist Quartiersförderung", kind="deadline",
                          deadline=now.date() + timedelta(days=5)))
@@ -337,14 +351,15 @@ async def test_reports_api_serves_the_report_with_resolved_citations(client, db_
 
     lst = (await client.get("/api/reports")).json()["items"]
     assert [x["id"] for x in lst] == [rid]  # the template's daily digests are not Lageberichte
-    assert set(lst[0]) >= {"id", "week", "created_at", "model", "lead_de", "lead_en"}
+    assert set(lst[0]) == {"id", "week", "created_at", "model", "lead_de"}
 
     full = (await client.get("/api/reports/latest")).json()
     assert full["id"] == rid and full["model"] == "mock" and full["week"]
-    assert full["friday_de"] and full["friday_en"] and full["friday_signal_ids"]
+    assert full["friday_de"] and full["friday_signal_ids"]
+    assert _english_keys(full) == []
     fid = full["friday_signal_ids"][0]
     cited = full["signals"][fid]
-    assert set(cited) >= {"headline_de", "headline_en", "layer", "source_name", "url", "published_at"}
+    assert set(cited) == {"id", "headline_de", "layer", "source_name", "url", "published_at"}
     assert full["signals"][str(w["founder"].id)]["url"] == "https://lk.test/kreisumlage"
     jid = str(w["j_now"].id)
     j = full["judgements"][jid]
@@ -356,6 +371,19 @@ async def test_reports_api_serves_the_report_with_resolved_citations(client, db_
 
     same = (await client.get(f"/api/reports/{rid}")).json()
     assert same["friday_de"] == full["friday_de"]
+
+    # A report written while the scanner was bilingual keeps English in its stored payload;
+    # it is served without it.
+    old = Digest(week=date(2026, 9, 28), lead_de="Alt", friday_de="A.\n\nB.", model="mock", payload={
+        "lead_de": "Alt", "lead_en": "Old", "questions": [], "chains": [{"title_de": "t", "title_en": "t", "signal_ids": []}],
+        "sections": [{"layer": "landkreis", "items": [{"signal_id": fid, "note_de": "n", "note_en": "n"}]}],
+        "watch": [], "friday_de": "A.\n\nB.", "friday_en": "A.\n\nB.", "friday_signal_ids": [fid]})
+    db_session.add(old)
+    await db_session.commit()
+    legacy = (await client.get(f"/api/reports/{old.id}")).json()
+    assert _english_keys(legacy) == []
+    assert legacy["lead_de"] == "Alt" and legacy["sections"][0]["items"][0]["note_de"] == "n"
+    assert legacy["chains"] == [{"title_de": "t", "signal_ids": []}] and fid in legacy["signals"]
     assert (await client.get("/api/reports/00000000-0000-0000-0000-000000000000")).status_code == 404
     assert (await client.get("/api/reports/not-a-uuid")).status_code == 404
 

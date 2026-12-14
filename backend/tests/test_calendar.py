@@ -23,7 +23,6 @@ async def test_seeded_window_loads_without_signal(db_session):
     assert n == 10 and ev.kind == "window" and ev.signal_id is None and ev.origin == "report"
     assert ev.start_date == date(2026, 11, 1) and ev.end_date == date(2027, 3, 31) and ev.deadline is None
     assert ev.name == "Haushaltsberatungen 2027 in Landkreis und Gemeinden"
-    assert ev.name_en == "Landkreis and municipal 2027 budget cycle"
     assert ev.place == "landkreis-miesbach" and ev.brief_ref == "calendar"
     # Wrong: inserting again on a second load.
     assert await load_calendar(db_session, DATA / "calendar.yaml") == 10
@@ -42,7 +41,7 @@ async def test_reload_updates_by_slug_and_leaves_extracted_events_alone(db_sessi
     src = Source(slug="s", name="S", layer="landkreis", authority="high", scope="landkreis", method="rss")
     db_session.add(src)
     await db_session.flush()
-    sig = Signal(source_id=src.id, headline_en="h", headline_de="h", signal_type="event")
+    sig = Signal(source_id=src.id, headline_de="h", signal_type="event")
     db_session.add(sig)
     await db_session.flush()
     db_session.add(Event(signal_id=sig.id, name="Fachtag Pflege", kind="event", start_date=date(2026, 11, 5)))
@@ -70,11 +69,11 @@ async def test_malformed_entry_is_refused(db_session, tmp_path):
     # silently become an "event". Both must fail the load, not slip in.
     bad = tmp_path / "bad.yaml"
     bad.write_text(yaml.safe_dump([{"slug": "x", "kind": "window", "start": date(2026, 11, 1),
-                                    "name_de": "X", "name_en": "X"}]), encoding="utf-8")
+                                    "name_de": "X"}]), encoding="utf-8")
     with pytest.raises(ValueError, match="x"):
         await load_calendar(db_session, bad)
     bad.write_text(yaml.safe_dump([{"slug": "y", "kind": "meeting", "start": date(2026, 11, 1),
-                                    "name_de": "Y", "name_en": "Y"}]), encoding="utf-8")
+                                    "name_de": "Y"}]), encoding="utf-8")
     with pytest.raises(ValueError, match="meeting"):
         await load_calendar(db_session, bad)
 
@@ -110,8 +109,9 @@ async def test_events_api_shows_an_open_window_inside_the_range(client, db_sessi
     assert "waakirchen-gr-2026-12-08" not in items  # a one-day event before the range stays out
     w = items["haushalte-2027-landkreis-gemeinden"]
     assert w["kind"] == "window" and w["origin"] == "report" and w["signal_id"] is None
-    assert w["end_date"] == "2027-03-31" and w["name_en"] == "Landkreis and municipal 2027 budget cycle"
-    assert w["note_de"] and w["note_en"] and w["place"] == "landkreis-miesbach" and w["brief_ref"] == "calendar"
+    assert w["end_date"] == "2027-03-31" and w["name"] == "Haushaltsberatungen 2027 in Landkreis und Gemeinden"
+    assert not [k for k in w if k.endswith("_en")]  # German only
+    assert w["note_de"] and w["place"] == "landkreis-miesbach" and w["brief_ref"] == "calendar"
     assert "programme" in w and items["haushalte-2027-landkreis-gemeinden"]["programme"] is None
 
 

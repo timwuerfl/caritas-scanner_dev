@@ -29,13 +29,13 @@ async def seeded(db_session):
     db_session.add(ent)
     await db_session.flush()
     now = utcnow()
-    s1 = Signal(source_id=fund.id, headline_en="New SeLA call", headline_de="Neuer SeLA-Aufruf", signal_type="funding_call",
+    s1 = Signal(source_id=fund.id, headline_de="Neuer SeLA-Aufruf", signal_type="funding_call",
                 authority=1.0, regional_relevance=0.6, novelty=1.0, consequence=0.7, forward_lag=1.0,
                 score=0.42, published_at=now, is_founder=True)
-    s2 = Signal(source_id=pol.id, headline_en="Lotsen funding approved", headline_de="Lotsen-Förderung beschlossen", signal_type="decision",
+    s2 = Signal(source_id=pol.id, headline_de="Lotsen-Förderung beschlossen", signal_type="decision",
                 authority=1.0, regional_relevance=1.0, novelty=0.8, consequence=0.8, forward_lag=0.6,
                 score=0.384, published_at=now - timedelta(hours=2), is_founder=True)
-    s3 = Signal(source_id=fund.id, headline_en="Lotsen funding approved (county)", headline_de="Lotsen (Landkreis)", signal_type="decision",
+    s3 = Signal(source_id=fund.id, headline_de="Lotsen (Landkreis)", signal_type="decision",
                 authority=1.0, regional_relevance=1.0, novelty=0.0, consequence=0.8, forward_lag=0.6,
                 score=0.0, published_at=now - timedelta(hours=1), is_founder=False)
     db_session.add_all([s1, s2, s3])
@@ -61,9 +61,9 @@ async def seeded(db_session):
     cyc = Cycle(mode="mock", finished_at=now, signals=2, digest_ok=True)
     db_session.add(cyc)
     await db_session.flush()
-    db_session.add(Digest(cycle_id=cyc.id, lead_en="Lead EN", lead_de="Lead DE", model="mock", payload={
-        "lead_en": "Lead EN", "lead_de": "Lead DE",
-        "sections": [{"layer": "landkreis", "items": [{"signal_id": str(s1.id), "note_en": "n", "note_de": "n"}]}],
+    db_session.add(Digest(cycle_id=cyc.id, lead_de="Lead DE", model="mock", payload={
+        "lead_de": "Lead DE",
+        "sections": [{"layer": "landkreis", "items": [{"signal_id": str(s1.id), "note_de": "n"}]}],
         "chains": [], "watch": []}))
     await db_session.commit()
     return {"s1": s1, "s2": s2, "s3": s3, "ent": ent}
@@ -100,10 +100,35 @@ async def test_signals_filter_by_layer_and_return_founders_only(client, seeded):
     r = await client.get("/api/signals", params={"layer": "landkreis"})
     assert r.status_code == 200
     body = r.json()
-    assert body["total"] == 1 and body["items"][0]["headline_en"] == "New SeLA call"
+    assert body["total"] == 1 and body["items"][0]["headline_de"] == "Neuer SeLA-Aufruf"
     assert body["items"][0]["layer"] == "landkreis"
     r2 = await client.get("/api/signals")
-    assert {i["headline_en"] for i in r2.json()["items"]} == {"New SeLA call", "Lotsen funding approved"}
+    assert {i["headline_de"] for i in r2.json()["items"]} == {"Neuer SeLA-Aufruf", "Lotsen-Förderung beschlossen"}
+
+
+async def test_signals_until_includes_the_whole_day_and_bounds_the_total(client, db_session):
+    # Wrong: `until` cutting at midnight at the START of the day (losing that day's signals),
+    # or filtering the page but not the total.
+    src = Source(slug="lk-presse", name="Landratsamt", layer="landkreis", authority="high", scope="landkreis",
+                 method="rss", url="https://u.test/rss", collect=True)
+    db_session.add(src)
+    await db_session.flush()
+    for headline, published in (
+        ("Am Vortag", datetime(2026, 3, 9, 12, 0, tzinfo=timezone.utc)),
+        ("Kurz vor Mitternacht", datetime(2026, 3, 10, 23, 59, 30, tzinfo=timezone.utc)),
+        ("Schlag Mitternacht", datetime(2026, 3, 11, 0, 0, tzinfo=timezone.utc)),
+    ):
+        db_session.add(Signal(source_id=src.id, headline_de=headline, signal_type="decision", published_at=published,
+                              is_founder=True))
+    await db_session.commit()
+    await _login(client)
+    body = (await client.get("/api/signals", params={"until": "2026-03-10"})).json()
+    assert body["total"] == 2
+    assert [i["headline_de"] for i in body["items"]] == ["Kurz vor Mitternacht", "Am Vortag"]
+    both = (await client.get("/api/signals", params={"since": "2026-03-10", "until": "2026-03-10"})).json()
+    assert both["total"] == 1 and both["items"][0]["headline_de"] == "Kurz vor Mitternacht"
+    assert (await client.get("/api/signals", params={"until": "2026-03-11"})).json()["total"] == 3
+    assert (await client.get("/api/signals", params={"until": "gestern"})).status_code == 422
 
 
 async def test_signal_detail_has_five_factors_story_members_and_topics(client, seeded):
@@ -142,18 +167,47 @@ async def test_trends_and_overview_and_meta(client, seeded):
     t = (await client.get("/api/trends", params={"weeks": 12})).json()
     assert t["movers"][0]["topic"] == "foerderung" and t["movers"][0]["delta"] == 2
     o = (await client.get("/api/overview")).json()
-    assert o["latest_digest"]["lead_en"] == "Lead EN"
-    assert o["top_stories"][0]["headline_en"] == "New SeLA call"
+    assert o["latest_digest"]["lead_de"] == "Lead DE"
+    assert o["top_stories"][0]["headline_de"] == "Neuer SeLA-Aufruf"
     assert [l["layer"] for l in o["layers"]] == list(vocab.LAYERS)
     m = (await client.get("/api/meta")).json()
-    assert m["mode"] == "mock" and m["languages"] == ["en", "de"]
+    assert m["mode"] == "mock" and m["languages"] == ["de"]
+    # German only: a label is {"de": …} and nothing else.
+    for table in ("layers", "topics", "families", "signal_types"):
+        assert m[table] and all(set(label) == {"de"} and label["de"] for label in m[table].values())
+    assert m["layers"]["landkreis"] == {"de": "Landkreis & Dienste"}
+
+
+def _english_keys(node) -> list[str]:
+    if isinstance(node, dict):
+        return [k for k in node if k == "en" or k.endswith("_en")] + [k for v in node.values() for k in _english_keys(v)]
+    if isinstance(node, list):
+        return [k for v in node for k in _english_keys(v)]
+    return []
+
+
+async def test_no_endpoint_serves_an_english_field(client, seeded):
+    # German only. Wrong: an "en" label or a *_en field still travelling in any payload.
+    await _login(client)
+    story_id = (await client.get(f"/api/signals/{seeded['s2'].id}")).json()["story"]["id"]
+    for path in ("/api/meta", "/api/overview", "/api/signals", f"/api/signals/{seeded['s1'].id}",
+                 f"/api/signals/{seeded['s2'].id}", f"/api/stories/{story_id}", "/api/entities",
+                 "/api/entities/sozialraumlotsen", "/api/events", "/api/digests", "/api/digests/latest",
+                 "/api/trends", "/api/sources", "/api/cycles"):
+        r = await client.get(path)
+        assert r.status_code == 200, path
+        assert _english_keys(r.json()) == [], path
+    events = (await client.get("/api/events")).json()["items"]
+    assert any(e.get("signal") and e["signal"]["headline_de"] for e in events)
+    # The search reads the German text.
+    assert (await client.get("/api/signals", params={"q": "sela-aufruf"})).json()["total"] == 1
 
 
 async def test_entity_timeline(client, seeded):
     await _login(client)
     r = await client.get("/api/entities/sozialraumlotsen")
     assert r.status_code == 200
-    assert r.json()["kind"] == "programme" and r.json()["timeline"][0]["headline_en"] == "Lotsen funding approved"
+    assert r.json()["kind"] == "programme" and r.json()["timeline"][0]["headline_de"] == "Lotsen-Förderung beschlossen"
     lst = (await client.get("/api/entities", params={"kind": "programme"})).json()["items"]
     assert lst[0]["slug"] == "sozialraumlotsen" and lst[0]["count_90d"] == 1
 
@@ -163,7 +217,7 @@ async def test_digests_latest(client, seeded):
     r = await client.get("/api/digests/latest")
     assert r.status_code == 200
     body = r.json()
-    assert body["sections"][0]["items"][0]["signal"]["headline_en"] == "New SeLA call"
+    assert body["sections"][0]["items"][0]["signal"]["headline_de"] == "Neuer SeLA-Aufruf"
 
 
 async def test_run_cycle_button_says_running_while_another_process_holds_the_cycle(client, engine, monkeypatch):

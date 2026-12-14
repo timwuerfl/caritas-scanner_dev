@@ -43,7 +43,7 @@ async def _extract_live(item: FeedItem, source: Source) -> ExtractionResult:
         system=prompt.SYSTEM,
         user=prompt.user_message(item, source),
         schema=EXTRACTION_SCHEMA,
-        max_tokens=4096,  # bilingual summaries + events can pass 2k
+        max_tokens=4096,  # summary, entities, events and relations in one object can pass 2k
     )
     return from_payload(payload)
 
@@ -77,9 +77,7 @@ async def _persist(session: AsyncSession, item: FeedItem, source: Source, result
     signal = Signal(
         feed_item_id=item.id,
         source_id=source.id,
-        headline_en=result.headline_en or (item.title or "")[:600],
         headline_de=result.headline_de or (item.title or "")[:600],
-        summary_en=result.summary_en or None,
         summary_de=result.summary_de or None,
         signal_type=result.signal_type,
         places_text=list(result.places),

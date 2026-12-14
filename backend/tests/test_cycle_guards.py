@@ -45,9 +45,9 @@ async def test_next_cycle_repairs_a_signal_written_with_a_future_date(db_session
     await db_session.flush()
     created = datetime.now(timezone.utc) - timedelta(days=2)
     future = datetime.now(timezone.utc) + timedelta(days=29)
-    sig = Signal(source_id=src.id, headline_de="Bürgerversammlung am 12. November", headline_en="h",
+    sig = Signal(source_id=src.id, headline_de="Bürgerversammlung am 12. November",
                  signal_type="event", published_at=future, created_at=created)
-    past = Signal(source_id=src.id, headline_de="Kreistag tagte", headline_en="h", signal_type="decision",
+    past = Signal(source_id=src.id, headline_de="Kreistag tagte", signal_type="decision",
                   published_at=created - timedelta(days=3), created_at=created)
     db_session.add_all([sig, past])
     await db_session.flush()
@@ -144,7 +144,7 @@ async def test_a_database_error_mid_stage_still_closes_the_cycle_row(db_session,
         return SimpleNamespace(fetched=5, new_items=4, failed_sources=1)
 
     async def analyse(session):
-        session.add(Signal(source_id=uuid.uuid4(), headline_de="h", headline_en="h", signal_type="decision"))
+        session.add(Signal(source_id=uuid.uuid4(), headline_de="h", signal_type="decision"))
         await session.flush()  # foreign-key violation: the session now needs a rollback
 
     async def extract(session):  # an earlier stage already noted a (lesser) error

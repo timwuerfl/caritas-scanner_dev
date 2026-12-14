@@ -6,8 +6,7 @@ from mhs import vocab
 DIGEST_SCHEMA = {
     "type": "object",
     "properties": {
-        "lead_en": {"type": "string", "description": "3–4 sentences: what moved this cycle and why it matters for social provision in the county. English."},
-        "lead_de": {"type": "string", "description": "Same lead in German."},
+        "lead_de": {"type": "string", "description": "3–4 sentences: what moved this cycle and why it matters for social provision in the county. German."},
         "sections": {
             "type": "array",
             "items": {
@@ -20,10 +19,9 @@ DIGEST_SCHEMA = {
                             "type": "object",
                             "properties": {
                                 "signal_id": {"type": "string"},
-                                "note_en": {"type": "string", "description": "One or two sentences: why this matters, not a restatement."},
-                                "note_de": {"type": "string"},
+                                "note_de": {"type": "string", "description": "One or two sentences, German: why this matters, not a restatement."},
                             },
-                            "required": ["signal_id", "note_en", "note_de"],
+                            "required": ["signal_id", "note_de"],
                             "additionalProperties": False,
                         },
                     },
@@ -38,11 +36,10 @@ DIGEST_SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "title_en": {"type": "string"},
                     "title_de": {"type": "string"},
                     "signal_ids": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["title_en", "title_de", "signal_ids"],
+                "required": ["title_de", "signal_ids"],
                 "additionalProperties": False,
             },
         },
@@ -52,14 +49,13 @@ DIGEST_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "event_id": {"type": "string"},
-                    "why_en": {"type": "string"},
                     "why_de": {"type": "string"},
                 },
-                "required": ["event_id", "why_en", "why_de"],
+                "required": ["event_id", "why_de"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["lead_en", "lead_de", "sections", "chains", "watch"],
+    "required": ["lead_de", "sections", "chains", "watch"],
     "additionalProperties": False,
 }

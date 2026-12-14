@@ -47,8 +47,8 @@ flowchart LR
 - **Five collection methods.** RSS/Atom feeds; list pages; Google News searches per
   municipality and theme; *diffs* of structural pages (the change itself is the item); and the
   text of PDFs linked from council and finance pages.
-- **Extraction.** One structured model call per item: headline and summary in German and
-  English, signal type, topics from a fixed 33-tag vocabulary, places, organisations, forums,
+- **Extraction.** One structured model call per item: headline and summary in German,
+  signal type, topics from a fixed 33-tag vocabulary, places, organisations, forums,
   programmes and offices, events and deadlines, and relations between actors with the quote
   that states them. Persons are never entities; offices are.
 - **Stories and score.** The same development reported by several outlets counts once, with
@@ -68,8 +68,8 @@ flowchart LR
   the coverage gaps. Each candidate is verified live; it is adopted after seven days unless
   someone declines it. Declines are permanent.
 
-Seven views, German by default with an English toggle: **Lage · Fragen · Netz · Lagebericht ·
-Signale · Kalender · Quellen**.
+Seven views, in German: **Lage · Fragen · Netz · Lagebericht · Signale · Kalender ·
+Quellen**.
 
 ## Provenance is enforced in code
 
@@ -124,7 +124,7 @@ cd backend && .venv/bin/python -m pytest -q            # needs the local Postgre
 cd frontend && npm run build && npx oxlint
 ```
 
-The suite (339 tests) builds its own database and always runs in mock mode: a key in
+The suite (345 tests) builds its own database and always runs in mock mode: a key in
 `backend/.env` cannot switch it live, so tests never cost money. Most tests name the plausible
 wrong implementation they guard against.
 

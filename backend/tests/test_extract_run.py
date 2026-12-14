@@ -72,9 +72,8 @@ async def test_non_signal_item_is_discarded_not_left_unprocessed(db_session):
 def _live_payload(**over):
     payload = {
         "is_signal": True,
-        "headline_en": "Youth welfare committee extends outreach contract",
         "headline_de": "Jugendhilfeausschuss verlängert Vertrag für Streetwork",
-        "summary_en": "The committee extended the contract.", "summary_de": "Der Ausschuss verlängerte den Vertrag.",
+        "summary_de": "Der Ausschuss verlängerte den Vertrag.",
         "signal_type": "decision", "topics": ["jugend-familie", "vereinbarungen"],
         "places": ["Landkreis Miesbach"], "organisations": ["Jugendamt", "Diakonie Rosenheim"],
         "forums": ["Jugendhilfeausschuss"], "programmes": [], "offices": ["Jugendamtsleitung"],

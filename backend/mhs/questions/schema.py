@@ -18,9 +18,8 @@ JUDGEMENT_SCHEMA = {
                       "description": "for = evidence for the concern or transition; against = evidence against / stabilising"},
         "strength": {"type": "string", "enum": list(vocab.STRENGTH_WEIGHTS)},
         "rationale_de": {"type": "string", "description": "Ein bis zwei Sätze, Deutsch"},
-        "rationale_en": {"type": "string", "description": "One or two sentences, English"},
     },
-    "required": ["signal_id", "question_id", "quote", "direction", "strength", "rationale_de", "rationale_en"],
+    "required": ["signal_id", "question_id", "quote", "direction", "strength", "rationale_de"],
     "additionalProperties": False,
 }
 

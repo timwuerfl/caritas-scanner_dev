@@ -17,7 +17,7 @@ RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
 
 def cand(url: str, name: str = "Gemeinde Weyarn – Aktuelles") -> Candidate:
     return Candidate(name=name, url=url, layer="gemeinden", scope="gemeinde", places=["Weyarn"],
-                     rationale_de="Weyarn fehlt.", rationale_en="Weyarn is missing.")
+                     rationale_de="Weyarn fehlt.")
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +45,7 @@ async def _all(session) -> list[SourceSuggestion]:
 async def test_known_and_declined_urls_are_never_stored_again(db_session, session_factory, proposer):
     now = utcnow()
     db_session.add(SourceSuggestion(url="https://a.test/x", name="A", layer="gemeinden", scope="gemeinde",
-                                    rationale_de="r", rationale_en="r", model="mock", status="declined",
+                                    rationale_de="r", model="mock", status="declined",
                                     suggested_at=now - timedelta(days=3), adopt_after=now + timedelta(days=4)))
     db_session.add(Source(slug="lk", name="LK", layer="landkreis", authority="high", scope="landkreis",
                           method="rss", url="https://lk.test/rss"))

@@ -63,7 +63,7 @@ async def seeded(db_session):
         db_session.add(item)
         await db_session.flush()
         s = Signal(feed_item_id=item.id, source_id=src.id, headline_de=f"Kreisumlage steigt ({i})",
-                   headline_en=f"Levy rises ({i})", signal_type="budget", is_founder=True, regional_relevance=1.0,
+                   signal_type="budget", is_founder=True, regional_relevance=1.0,
                    published_at=_at(today - timedelta(days=7 * i)), judged_by="mock")
         db_session.add(s)
         sigs.append(s)
@@ -72,15 +72,15 @@ async def seeded(db_session):
     for i, s in enumerate(sigs):
         db_session.add(Judgement(signal_id=s.id, question_id="q02", direction="for", strength="moderate", weight=2,
                                  quote=f"Kreisumlage steigt ({i})", rationale_de="Umlage verdrängt.",
-                                 rationale_en="Levy crowds out.", model="mock"))
-    old = Signal(source_id=src.id, headline_de="Lotsen-Projekt befristet verlängert", headline_en="Extended",
+                                 model="mock"))
+    old = Signal(source_id=src.id, headline_de="Lotsen-Projekt befristet verlängert",
                  signal_type="decision", is_founder=True, regional_relevance=1.0,
                  published_at=_at(today - timedelta(days=180)), judged_by="mock")
     db_session.add(old)
     await db_session.flush()
     db_session.add(Judgement(signal_id=old.id, question_id="q03", direction="against", strength="weak", weight=1,
                              quote="Lotsen-Projekt befristet verlängert", rationale_de="Bleibt Projekt.",
-                             rationale_en="Stays a project.", model="mock"))
+                             model="mock"))
     await db_session.commit()
     return {"signals": sigs, "old": old}
 
@@ -97,9 +97,9 @@ async def test_ledger_lists_the_fifteen_with_balance_movement_series_and_latest(
     body = r.json()
     assert [q["id"] for q in body] == [f"q{i:02d}" for i in range(1, 16)]
     q02 = body[1]
-    for key in ("sort", "title_de", "title_en", "driver_de", "driver_en", "for_label_de", "for_label_en",
-                "against_label_de", "against_label_en"):
+    for key in ("sort", "title_de", "driver_de", "for_label_de", "against_label_de"):
         assert q02[key] not in (None, "")
+    assert not [k for k in q02 if k.endswith("_en")]  # German only
     assert q02["for_label_de"] == "Umlagen verdrängen"
     assert q02["balance"] > 0 and q02["movement"] == "for"
     assert len(q02["series"]) == 12
@@ -112,8 +112,9 @@ async def test_ledger_lists_the_fifteen_with_balance_movement_series_and_latest(
     latest = q02["latest"]
     assert [j["quote"] for j in latest] == ["Kreisumlage steigt (0)", "Kreisumlage steigt (1)", "Kreisumlage steigt (2)"]
     j = latest[0]
-    assert set(j) >= {"id", "question_id", "direction", "strength", "weight", "quote", "rationale_de",
-                      "rationale_en", "model", "created_at", "signal"}
+    assert set(j) == {"id", "question_id", "direction", "strength", "weight", "quote", "rationale_de",
+                      "model", "created_at", "signal"}
+    assert set(j["signal"]) == {"id", "headline_de", "layer", "source_name", "url", "published_at"}
     assert j["signal"]["layer"] == "landkreis" and j["signal"]["source_name"] == "Landratsamt Miesbach"
     assert j["signal"]["url"] == "https://l.test/0" and j["signal"]["headline_de"] == "Kreisumlage steigt (0)"
     assert j["signal"]["published_at"]
@@ -130,8 +131,9 @@ async def test_detail_carries_the_evidence_descriptions_and_every_judgement(clie
     assert r.status_code == 200
     d = r.json()
     assert d["id"] == "q02" and d["movement"] == "for" and len(d["series"]) == 12
-    for key in ("for_de", "for_en", "against_de", "against_en", "sources_de"):
+    for key in ("for_de", "against_de", "sources_de"):
         assert d[key]
+    assert not [k for k in d if k.endswith("_en")]  # German only
     assert [j["quote"] for j in d["evidence"]] == [f"Kreisumlage steigt ({i})" for i in range(5)]
     r3 = await client.get("/api/questions/q03")
     assert [j["direction"] for j in r3.json()["evidence"]] == ["against"]  # old evidence still listed
@@ -147,17 +149,17 @@ async def test_live_mode_omits_mock_judgements(client, db_session, monkeypatch):
     db_session.add(src)
     await db_session.flush()
     now = datetime.now(timezone.utc)
-    live_sig = Signal(source_id=src.id, headline_de="Kreisumlage steigt", headline_en="Levy rises", signal_type="budget",
+    live_sig = Signal(source_id=src.id, headline_de="Kreisumlage steigt", signal_type="budget",
                       is_founder=True, regional_relevance=1.0, published_at=now, judged_by=settings.judge_model)
-    mock_sig = Signal(source_id=src.id, headline_de="Umlage abgefedert", headline_en="Levy absorbed", signal_type="budget",
+    mock_sig = Signal(source_id=src.id, headline_de="Umlage abgefedert", signal_type="budget",
                       is_founder=True, regional_relevance=1.0, published_at=now, judged_by="mock")
     db_session.add_all([live_sig, mock_sig])
     await db_session.flush()
     db_session.add_all([
         Judgement(signal_id=live_sig.id, question_id="q02", direction="for", strength="strong", weight=3,
-                  quote="Kreisumlage steigt deutlich", rationale_de="a", rationale_en="b", model=settings.judge_model),
+                  quote="Kreisumlage steigt deutlich", rationale_de="a", model=settings.judge_model),
         Judgement(signal_id=mock_sig.id, question_id="q02", direction="against", strength="moderate", weight=2,
-                  quote="Umlage wird abgefedert", rationale_de="a", rationale_en="b", model="mock"),
+                  quote="Umlage wird abgefedert", rationale_de="a", model="mock"),
     ])
     await db_session.commit()
     await _login(client)

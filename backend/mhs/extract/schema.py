@@ -46,9 +46,7 @@ EXTRACTION_SCHEMA = {
     "type": "object",
     "properties": {
         "is_signal": {"type": "boolean"},
-        "headline_en": {"type": "string", "description": "One factual sentence in English."},
         "headline_de": {"type": "string", "description": "One factual sentence in German."},
-        "summary_en": {"type": "string", "description": "2–3 sentences of substance, English."},
         "summary_de": {"type": "string", "description": "2–3 sentences of substance, German."},
         "signal_type": {"type": "string", "enum": vocab.SIGNAL_TYPES},
         "topics": {"type": "array", "items": {"type": "string", "enum": list(vocab.TOPICS)}},
@@ -65,7 +63,7 @@ EXTRACTION_SCHEMA = {
         "events": {"type": "array", "items": EVENT_SCHEMA},
         "relations": {"type": "array", "items": RELATION_SCHEMA},
     },
-    "required": ["is_signal", "headline_en", "headline_de", "summary_en", "summary_de", "signal_type",
+    "required": ["is_signal", "headline_de", "summary_de", "signal_type",
                  "topics", "places", "organisations", "forums", "programmes", "offices",
                  "regional_relevance", "consequence", "forward_lag", "item_date", "events", "relations"],
     "additionalProperties": False,
@@ -97,9 +95,7 @@ class RelationDraft:
 @dataclass(frozen=True)
 class ExtractionResult:
     is_signal: bool
-    headline_en: str = ""
     headline_de: str = ""
-    summary_en: str = ""
     summary_de: str = ""
     signal_type: str = "announcement"
     topics: tuple[str, ...] = ()
@@ -193,9 +189,7 @@ def from_payload(data: dict) -> ExtractionResult:
     )
     return ExtractionResult(
         is_signal=bool(data.get("is_signal")),
-        headline_en=str(data.get("headline_en") or "")[:600],
         headline_de=str(data.get("headline_de") or "")[:600],
-        summary_en=str(data.get("summary_en") or ""),
         summary_de=str(data.get("summary_de") or ""),
         signal_type=signal_type,
         topics=topics,

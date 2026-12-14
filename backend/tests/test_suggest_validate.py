@@ -119,10 +119,10 @@ async def test_known_urls_cover_sources_and_every_suggestion(db_session):
         Source(slug="q", name="Query", layer="medien", authority="medium", scope="landkreis", method="query",
                query="Miesbach Pflege"),
         SourceSuggestion(url="https://declined.test/x", name="D", layer="gemeinden", scope="gemeinde",
-                         rationale_de="r", rationale_en="r", model="mock", status="declined",
+                         rationale_de="r", model="mock", status="declined",
                          suggested_at=now, adopt_after=now + timedelta(days=7)),
         SourceSuggestion(url="https://rejected.test/y", name="R", layer="gemeinden", scope="gemeinde",
-                         rationale_de="r", rationale_en="r", model="mock", status="rejected",
+                         rationale_de="r", model="mock", status="rejected",
                          feed_url="https://rejected.test/y/feed", suggested_at=now,
                          adopt_after=now + timedelta(days=7)),
     ])
