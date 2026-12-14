@@ -1,221 +1,207 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api, questionsCached } from "../api";
-import { BalanceSpark, CitedSignalLine, Empty, Fail, Loading, MovementText, Quote, Section, StrengthMark, TiltBar } from "../components/ui";
-import { fmtDate, pick, useLang, useT } from "../i18n";
+import { PageHeader } from "../components/PageHeader";
+import { BalanceSpark, CitedSignalLine, Empty, Fail, Loading, MovementText, Quote, StrengthMark, TiltBar } from "../components/ui";
+import { fmtDate, pick, useT } from "../i18n";
+import { inPeriod, usePeriod, type Period } from "../period";
 import type { Direction, JudgementOut, QuestionDetail, QuestionOut } from "../types";
 import { useAsync } from "../useAsync";
-import { qNumber } from "../useQuestions";
+import { balanceAt, evidenceIn, qNumber } from "../useQuestions";
 
+/** The fifteen questions on the left, the chosen one opened on the right. */
 export function Fragen() {
-  const { id } = useParams();
-  if (id) return <QuestionPage id={id} />;
-  return <Ledger />;
-}
-
-function Ledger() {
-  const { lang } = useLang();
   const t = useT();
-  const nav = useNavigate();
+  const { id } = useParams();
+  const { period } = usePeriod();
   const res = useAsync(() => questionsCached(), []);
-  if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_none" />;
-  if (!res.data) return <Loading />;
-  const qs = [...res.data].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.id.localeCompare(b.id));
-  if (qs.length === 0) return <Empty k="q_none" />;
+
+  const body = () => {
+    if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_none" />;
+    if (!res.data) return <Loading />;
+    const qs = [...res.data].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.id.localeCompare(b.id));
+    if (qs.length === 0) return <Empty k="q_none" />;
+    const withN = qs.map((q) => ({ q, n: evidenceIn(q, period) }));
+    const moved = withN.filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+    const quiet = withN.filter((x) => x.n === 0);
+    const current = id ?? moved[0]?.q.id ?? qs[0].id;
+    return (
+      <div className="flex flex-wrap items-start gap-x-9 gap-y-8">
+        <nav className="flex-[1_1_340px] max-w-[440px] min-w-0" aria-label={t("nav_fragen")}>
+          <ListHead label={t("q_with_new")} count={t("n_of", { a: moved.length, b: qs.length })} />
+          {moved.length === 0 && <p className="rule mut py-3.5 px-3.5">{t("moving_none")}</p>}
+          <ul>
+            {moved.map(({ q, n }) => (
+              <Item key={q.id} q={q} n={n} period={period} current={q.id === current} />
+            ))}
+          </ul>
+          <ListHead label={t("q_without_new")} count={String(quiet.length)} className="mt-7" />
+          <ul>
+            {quiet.map(({ q }) => (
+              <Item key={q.id} q={q} n={0} period={period} current={q.id === current} />
+            ))}
+          </ul>
+        </nav>
+        <QuestionSheet key={current} id={current} total={qs.length} period={period} />
+      </div>
+    );
+  };
 
   return (
     <div className="fade-in">
-      <p className="serif text-[1.15rem] leading-snug pt-6 max-w-[64ch]">{t("q_lead")}</p>
-
-      <table className="data mt-6 hidden md:table">
-        <thead>
-          <tr>
-            <th className="w-10">{t("q_no")}</th>
-            <th>{t("q_question")}</th>
-            <th className="w-[230px]">{t("q_tilt")}</th>
-            <th className="w-[130px]">{t("q_weeks")}</th>
-            <th className="w-[100px]" title={t("q_counts_title")}>
-              {t("q_evidence")}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {qs.map((q) => (
-            <tr key={q.id} className="cursor-pointer hover:bg-paper-2" onClick={() => nav(`/fragen/${q.id}`)}>
-              <td className="display text-lg leading-none pt-3">{qNumber(q.id)}</td>
-              <td>
-                <Link to={`/fragen/${q.id}`} className="serif text-[1.05rem] leading-snug hover:text-fir" onClick={(e) => e.stopPropagation()}>
-                  {pick(q, "title", lang)}
-                </Link>
-                <div className="text-xs text-ink-3 mt-1">
-                  {t("q_driver")}: {pick(q, "driver", lang)}
-                </div>
-              </td>
-              <td>
-                <TiltBar q={q} balance={q.balance} movement={q.movement} />
-                <MovementText q={q} movement={q.movement} className="block text-xs mt-1" />
-              </td>
-              <td className="pt-4">
-                <BalanceSpark series={q.series ?? []} />
-              </td>
-              <td className="text-sm num pt-3">
-                <Counts q={q} stacked />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {/* narrow screens: one block per question */}
-      <ul className="md:hidden mt-4">
-        {qs.map((q) => (
-          <li key={q.id} className="rule py-3">
-            <Link to={`/fragen/${q.id}`} className="block">
-              <span className="label">
-                {t("q_no")} {qNumber(q.id)}
-              </span>
-              <span className="serif block leading-snug">{pick(q, "title", lang)}</span>
-            </Link>
-            <div className="mt-2 flex flex-wrap items-end gap-4">
-              <TiltBar q={q} balance={q.balance} movement={q.movement} />
-              <BalanceSpark series={q.series ?? []} />
-            </div>
-            <div className="text-xs mt-1 flex gap-4">
-              <MovementText q={q} movement={q.movement} />
-              <span className="text-ink-3 num">
-                <Counts q={q} />
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <PageHeader title={t("nav_fragen")} />
+      {body()}
     </div>
   );
 }
 
-function Counts({ q, stacked = false }: { q: QuestionOut; stacked?: boolean }) {
-  const t = useT();
-  const f = q.counts?.for ?? 0;
-  const a = q.counts?.against ?? 0;
-  if (stacked)
-    return (
-      <span title={t("q_counts_title")} className="block leading-snug">
-        <span className="block">{t("q_n_for", { n: f })}</span>
-        <span className="block">{t("q_n_against", { n: a })}</span>
-      </span>
-    );
-  return <span title={t("q_counts_title")}>{t("q_counts", { f, a })}</span>;
+function ListHead({ label, count, className = "" }: { label: string; count: string; className?: string }) {
+  return (
+    <p className={`cap flex justify-between gap-3 px-3.5 pb-2 ${className}`}>
+      <span>{label}</span>
+      <span className="num mut">{count}</span>
+    </p>
+  );
 }
 
-function QuestionPage({ id }: { id: string }) {
-  const { lang } = useLang();
+function Item({ q, n, period, current }: { q: QuestionOut; n: number; period: Period; current: boolean }) {
+  const t = useT();
+  return (
+    <li className="rule">
+      <Link to={`/fragen/${q.id}`} aria-current={current ? "true" : undefined} className="hit grid grid-cols-[34px_minmax(0,1fr)] gap-y-3 px-3.5 py-3.5">
+        <span className="num font-bold">{qNumber(q.id)}</span>
+        <span>
+          {pick(q, "title")}
+          {n > 0 && <span className="new ml-2">{t("n_new", { n })}</span>}
+        </span>
+        {n > 0 ? (
+          <span className="col-start-2">
+            <TiltBar q={q} balance={balanceAt(q, period)} movement={q.movement} />
+          </span>
+        ) : (
+          <MovementText q={q} movement={q.movement} className="col-start-2 -mt-2 text-[13.5px] leading-[20px] mut" />
+        )}
+      </Link>
+    </li>
+  );
+}
+
+function QuestionSheet({ id, total, period }: { id: string; total: number; period: Period }) {
   const t = useT();
   const res = useAsync(() => api.question(id), [id]);
-  if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_none" />;
-  if (!res.data) return <Loading />;
+  const frame = "sheet flex-[999_1_560px] min-w-0";
+  if (res.error)
+    return (
+      <div className={frame}>
+        <Fail error={res.error} retry={res.reload} emptyKey="q_none" />
+      </div>
+    );
+  if (!res.data)
+    return (
+      <div className={frame}>
+        <Loading />
+      </div>
+    );
   const q = res.data;
   const evidence = q.evidence ?? q.latest ?? [];
+  const isNew = (j: JudgementOut) => inPeriod(j.signal?.published_at ?? j.created_at, period);
+  const nNew = evidence.filter(isNew).length;
   const against = evidence.filter((j) => j.direction === "against");
   const pro = evidence.filter((j) => j.direction === "for");
 
   return (
-    <div className="fade-in">
-      <Link to="/fragen" className="link text-sm inline-block pt-5">
-        {t("q_all")}
-      </Link>
-      <header className="mt-3 grid gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_380px] items-end">
-        <div>
-          <p className="label">{t("q_of", { n: qNumber(q.id) })}</p>
-          <h2 className="display text-[1.7rem] md:text-[2.1rem] leading-[1.15] mt-1 max-w-[38ch]">{pick(q, "title", lang)}</h2>
-          <p className="text-sm text-ink-2 mt-2">
-            {t("q_driver")}: {pick(q, "driver", lang)}
-          </p>
-        </div>
-        <div>
-          <TiltBar q={q} balance={q.balance} movement={q.movement} size="l" />
-          <p className="text-sm mt-2 flex flex-wrap gap-x-4">
-            <span>
-              <span className="label mr-1.5">{t("q_movement_4w")}</span>
-              <MovementText q={q} movement={q.movement} className="font-medium" />
-            </span>
-            <span className="text-ink-3 num">
-              <Counts q={q} />
-            </span>
-          </p>
-        </div>
+    <article className={`${frame} flex flex-col gap-7`}>
+      <header>
+        <p className="meta">
+          <span>{t("q_of", { n: qNumber(q.id), total })}</span>
+          <span>{evidence.length === 1 ? t("n_evidence_1") : t("q_evidence_n", { n: evidence.length })}</span>
+          {nNew > 0 && <span className="new">{t("n_new", { n: nNew })}</span>}
+        </p>
+        <h2 className="text-[30px] leading-[39px] font-light mt-2 max-w-[26ch]">{pick(q, "title")}</h2>
+        <p className="mt-2 max-w-[70ch]">
+          <span className="cap mut mr-2">{t("q_driver")}</span>
+          {pick(q, "driver")}
+        </p>
       </header>
 
-      <div className="grid gap-x-12 lg:grid-cols-2">
-        <Section title={t("q_weeks")} hint={t("q_balance_hint")}>
-          <BalanceSpark series={q.series ?? []} q={q} size="l" />
-        </Section>
-
-        <Section title={t("q_what_counts")}>
-          <div className="grid gap-5">
-            <Definition label={pick(q, "against_label", lang)} text={pick(q, "against", lang)} side="against" />
-            <Definition label={pick(q, "for_label", lang)} text={pick(q, "for", lang)} side="for" />
-          </div>
-          {q.sources_de && (
-            <p className="text-sm text-ink-2 mt-4">
-              <span className="label mr-2">{t("q_where")}</span>
-              {q.sources_de}
-            </p>
-          )}
-        </Section>
+      <div>
+        <TiltBar q={q} balance={balanceAt(q, period)} movement={q.movement} size="l" />
+        <p className="mt-3">
+          <span className="cap mut mr-2">{t("q_movement_4w")}</span>
+          <MovementText q={q} movement={q.movement} className="font-bold" />
+        </p>
       </div>
 
-      <Section title={t("q_evidence")}>
-        <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
-          <EvidenceColumn q={q} side="against" items={against} />
-          <EvidenceColumn q={q} side="for" items={pro} />
+      <div className="grid gap-x-9 gap-y-5 md:grid-cols-2">
+        <Definition label={pick(q, "against_label")} text={pick(q, "against")} />
+        <Definition label={pick(q, "for_label")} text={pick(q, "for")} />
+      </div>
+      {q.sources_de && (
+        <p className="max-w-[80ch]">
+          <span className="cap mut mr-2">{t("q_where")}</span>
+          {q.sources_de}
+        </p>
+      )}
+
+      <div>
+        <h3 className="cap">{t("q_weeks")}</h3>
+        <p className="mut text-[13.5px] mt-1 mb-2">{t("q_balance_hint")}</p>
+        <div className="max-w-[620px]">
+          <BalanceSpark series={q.series ?? []} q={q} size="l" />
         </div>
-      </Section>
-    </div>
+      </div>
+
+      <div>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
+          <span className="cap">{t("q_evidence")}</span>
+          <span className="new">{t("new_mark")}</span>
+          <span className="mut text-[13.5px]">{t("new_mark_means")}</span>
+        </p>
+        <div className="grid gap-x-9 gap-y-8 md:grid-cols-2">
+          <EvidenceColumn q={q} side="against" items={against} isNew={isNew} />
+          <EvidenceColumn q={q} side="for" items={pro} isNew={isNew} />
+        </div>
+      </div>
+    </article>
   );
 }
 
-function Definition({ label, text, side }: { label: string; text: string; side: Direction }) {
-  return (
-    <div className="border-t border-ink pt-2">
-      <h3 className="font-semibold">
-        <span className="text-rust mr-1.5" aria-hidden>
-          {side === "for" ? "→" : "←"}
-        </span>
-        {label}
-      </h3>
-      <p className="text-sm text-ink-2 mt-1 leading-relaxed">{text}</p>
-    </div>
-  );
-}
-
-function EvidenceColumn({ q, side, items }: { q: QuestionDetail; side: Direction; items: JudgementOut[] }) {
-  const { lang } = useLang();
+function Definition({ label, text }: { label: string; text: string }) {
   const t = useT();
-  const label = pick(q, side === "for" ? "for_label" : "against_label", lang);
+  return (
+    <div>
+      <h3 className="cap mut">{t("q_counts_for", { label })}</h3>
+      <p className="mt-1.5">{text}</p>
+    </div>
+  );
+}
+
+function EvidenceColumn({ q, side, items, isNew }: { q: QuestionDetail; side: Direction; items: JudgementOut[]; isNew: (j: JudgementOut) => boolean }) {
+  const t = useT();
+  const label = pick(q, side === "for" ? "for_label" : "against_label");
   return (
     <div className="min-w-0">
-      <h3 className="display text-lg border-b-2 border-ink pb-1 flex items-baseline justify-between gap-3">
-        <span>
-          <span className="text-rust mr-1.5" aria-hidden>
-            {side === "for" ? "→" : "←"}
-          </span>
-          {label}
-        </span>
-        <span className="text-sm font-normal text-ink-3 num">{items.length}</span>
-      </h3>
+      <h4 className="flex items-baseline justify-between gap-3 font-bold pb-2 border-b-[1.5px] border-ink">
+        <span>{label}</span>
+        <span className="num font-normal mut">{items.length}</span>
+      </h4>
       {items.length === 0 ? (
-        <p className="text-sm text-ink-3 py-4">{t("q_no_evidence")}</p>
+        <p className="mut py-3.5">{t("q_no_evidence")}</p>
       ) : (
         <ul>
-          {items.map((j) => (
-            <li key={j.id} className="rule py-4">
-              <Quote text={j.quote} className="text-[1.05rem] leading-snug" />
-              <p className="text-sm text-ink-2 mt-2 leading-relaxed">{pick(j, "rationale", lang)}</p>
-              <div className="mt-2.5">
-                <CitedSignalLine s={j.signal} compact />
-              </div>
-              <div className="text-xs text-ink-3 mt-1.5 flex flex-wrap gap-x-4">
-                <StrengthMark strength={j.strength} />
-                <span>{fmtDate(j.created_at, lang)}</span>
+          {items.map((j, i) => (
+            <li key={j.id} className={`grid grid-cols-[70px_minmax(0,1fr)] gap-x-2 py-4 ${i > 0 ? "rule" : ""}`}>
+              <span>
+                <span className={`cap num ${isNew(j) ? "new" : ""}`}>{fmtDate(j.signal?.published_at ?? j.created_at)}</span>
+              </span>
+              <div className="min-w-0">
+                <Quote text={j.quote} className="text-[16.5px] leading-[25px]" />
+                <p className="text-[14px] leading-[21px] mt-2">{pick(j, "rationale")}</p>
+                <div className="text-[14px] leading-[21px] mt-2">
+                  <CitedSignalLine s={j.signal} />
+                </div>
+                <p className="meta mt-1">
+                  <StrengthMark strength={j.strength} />
+                </p>
               </div>
             </li>
           ))}

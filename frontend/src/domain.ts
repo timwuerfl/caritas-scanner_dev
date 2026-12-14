@@ -1,39 +1,39 @@
 // Domain labels the UI needs even when /api/meta is older than the vocabulary.
 // Source of truth: spec §2 and backend mhs/vocab.py; data/entities.yaml for names.
-import type { ActorKind, Label, Lang, Layer, Meta } from "./types";
+import type { ActorKind, Layer, Meta } from "./types";
 
-export const LAYER_LABELS: Record<Layer, Label> = {
-  gemeinden: { de: "Gemeinden", en: "Municipalities" },
-  landkreis: { de: "Landkreis & Dienste", en: "County & local services" },
-  wohlfahrt: { de: "Wohlfahrt & Zivilgesellschaft", en: "Welfare & civil society" },
-  kirche: { de: "Kirche", en: "Church" },
-  bezirk: { de: "Bezirk Oberbayern", en: "District of Upper Bavaria" },
-  freistaat: { de: "Freistaat Bayern", en: "State of Bavaria" },
-  bund: { de: "Bund", en: "Federal" },
-  medien: { de: "Medien & Forschung", en: "Media & research" },
-  vergleich: { de: "Vergleichsfälle", en: "Peer cases" },
+export const LAYER_LABELS: Record<Layer, string> = {
+  gemeinden: "Gemeinden",
+  landkreis: "Landkreis & Dienste",
+  wohlfahrt: "Wohlfahrt & Zivilgesellschaft",
+  kirche: "Kirche",
+  bezirk: "Bezirk Oberbayern",
+  freistaat: "Freistaat Bayern",
+  bund: "Bund",
+  medien: "Medien & Forschung",
+  vergleich: "Vergleichsfälle",
 };
 
-export function layerLabel(layer: string | null | undefined, meta: Meta | null, lang: Lang): string {
+export function layerLabel(layer: string | null | undefined, meta: Meta | null): string {
   if (!layer) return "";
-  return meta?.layers?.[layer as Layer]?.[lang] ?? LAYER_LABELS[layer as Layer]?.[lang] ?? layer;
+  return meta?.layers?.[layer as Layer]?.de ?? LAYER_LABELS[layer as Layer] ?? layer;
 }
 
-export const FAMILY_LABELS: Record<string, Label> = {
-  struktur: { de: "Struktur", en: "Structure" },
-  personal: { de: "Personal", en: "People" },
-  bedarf: { de: "Bedarf & Angebot", en: "Demand & supply" },
-  geld: { de: "Geld", en: "Money" },
-  regeln: { de: "Regeln", en: "Rules" },
-  stimmung: { de: "Stimmung", en: "Sentiment" },
+export const FAMILY_LABELS: Record<string, string> = {
+  struktur: "Struktur",
+  personal: "Personal",
+  bedarf: "Bedarf & Angebot",
+  geld: "Geld",
+  regeln: "Regeln",
+  stimmung: "Stimmung",
 };
 
-export function topicLabel(code: string, meta: Meta | null, lang: Lang): string {
-  return meta?.topics?.[code]?.[lang] ?? code;
+export function topicLabel(code: string, meta: Meta | null): string {
+  return meta?.topics?.[code]?.de ?? code;
 }
 
 /** Topic codes grouped by family, if the backend tells us the family; otherwise one group. */
-export function topicGroups(meta: Meta | null, lang: Lang): { family: string | null; label: string; codes: string[] }[] {
+export function topicGroups(meta: Meta | null): { family: string | null; label: string; codes: string[] }[] {
   const topics = meta?.topics ?? {};
   const fam = (code: string): string | null => topics[code]?.family ?? meta?.topic_family?.[code] ?? null;
   const groups = new Map<string | null, string[]>();
@@ -46,77 +46,60 @@ export function topicGroups(meta: Meta | null, lang: Lang): { family: string | n
     .sort(([a], [b]) => (a === null ? 99 : order.indexOf(a)) - (b === null ? 99 : order.indexOf(b)))
     .map(([family, codes]) => ({
       family,
-      label: family ? (meta?.families?.[family]?.[lang] ?? FAMILY_LABELS[family]?.[lang] ?? family) : "",
+      label: family ? (meta?.families?.[family]?.de ?? FAMILY_LABELS[family] ?? family) : "",
       codes,
     }));
 }
 
-export const RELATION_LABELS: Record<string, Label> = {
-  funding: { de: "Förderung", en: "Funding" },
-  commissioning: { de: "Beauftragung", en: "Commissioning" },
-  membership: { de: "Mitgliedschaft", en: "Membership" },
-  coordination: { de: "Koordination", en: "Coordination" },
-  supervision: { de: "Aufsicht", en: "Supervision" },
-  cooperation: { de: "Kooperation", en: "Cooperation" },
-  consultation: { de: "Beratung", en: "Consultation" },
-  transfer: { de: "Übergabe", en: "Transfer" },
+export const RELATION_LABELS: Record<string, string> = {
+  funding: "Förderung",
+  commissioning: "Beauftragung",
+  membership: "Mitgliedschaft",
+  coordination: "Koordination",
+  supervision: "Aufsicht",
+  cooperation: "Kooperation",
+  consultation: "Beratung",
+  transfer: "Übergabe",
 };
 
-export function relationLabel(rel: string, meta: Meta | null, lang: Lang): string {
-  return meta?.relations?.[rel]?.[lang] ?? RELATION_LABELS[rel]?.[lang] ?? rel;
+export function relationLabel(rel: string, meta: Meta | null): string {
+  return meta?.relations?.[rel]?.de ?? RELATION_LABELS[rel] ?? rel;
 }
 
-export const ACTOR_LABELS: Record<ActorKind, Label> = {
-  authority: { de: "Behörde", en: "Authority" },
-  provider: { de: "Träger & Dienste", en: "Provider" },
-  forum: { de: "Gremium", en: "Forum" },
-  church: { de: "Kirche", en: "Church" },
-  funder: { de: "Fördergeber", en: "Funder" },
-  programme: { de: "Programm", en: "Programme" },
-  media: { de: "Medien", en: "Media" },
-  peer: { de: "Vergleichsfall", en: "Peer case" },
-  other: { de: "Sonstige", en: "Other" },
+export const ACTOR_LABELS: Record<ActorKind, string> = {
+  authority: "Behörde",
+  provider: "Träger & Dienste",
+  forum: "Gremium",
+  church: "Kirche",
+  funder: "Fördergeber",
+  programme: "Programm",
+  media: "Medien",
+  peer: "Vergleichsfall",
+  other: "Sonstige",
 };
 
-/** Same validated hue set as the layers, re-assigned; "other" is the neutral. */
-export const ACTOR_COLOR: Record<ActorKind, string> = {
-  authority: "#29559f",
-  provider: "#c26576",
-  forum: "#26652b",
-  church: "#644395",
-  funder: "#a97416",
-  programme: "#068fa7",
-  media: "#7e8832",
-  peer: "#ba673f",
-  other: "#8a877c",
-};
-
-export function actorColor(k: string | null | undefined): string {
-  return ACTOR_COLOR[(k ?? "other") as ActorKind] ?? ACTOR_COLOR.other;
+export function actorLabel(k: string | null | undefined): string {
+  if (!k) return ACTOR_LABELS.other;
+  return ACTOR_LABELS[k as ActorKind] ?? k;
 }
 
-export function actorLabel(k: string | null | undefined, lang: Lang): string {
-  if (!k) return ACTOR_LABELS.other[lang];
-  return ACTOR_LABELS[k as ActorKind]?.[lang] ?? k;
-}
-
-export const ENTITY_KIND_LABELS: Record<string, Label> = {
-  place: { de: "Ort", en: "Place" },
-  organisation: { de: "Organisation", en: "Organisation" },
-  forum: { de: "Gremium", en: "Forum" },
-  programme: { de: "Programm", en: "Programme" },
-  office: { de: "Amt", en: "Office" },
+export const ENTITY_KIND_LABELS: Record<string, string> = {
+  place: "Ort",
+  organisation: "Organisation",
+  forum: "Gremium",
+  programme: "Programm",
+  office: "Amt",
 };
 
-export const METHOD_LABELS: Record<string, Label> = {
-  rss: { de: "RSS", en: "RSS" },
-  page: { de: "Seite", en: "Page" },
-  query: { de: "Suche", en: "Search" },
-  diff: { de: "Änderung", en: "Diff" },
-  pdf: { de: "PDF", en: "PDF" },
-  newsletter: { de: "Newsletter", en: "Newsletter" },
-  api: { de: "API", en: "API" },
-  social: { de: "Social Media", en: "Social" },
+export const METHOD_LABELS: Record<string, string> = {
+  rss: "RSS",
+  page: "Seite",
+  query: "Suche",
+  diff: "Änderung",
+  pdf: "PDF",
+  newsletter: "Newsletter",
+  api: "API",
+  social: "Social Media",
 };
 
 export const COLLECTED_METHODS = ["rss", "page", "query", "diff", "pdf"];
@@ -225,6 +208,14 @@ export function shortName(slug: string, name: string): string {
   if (SHORT[slug]) return SHORT[slug];
   const plain = name.replace(/\s*\([^)]*\)\s*/g, " ").trim();
   return plain.length > 30 ? plain.slice(0, 28).trimEnd() + "…" : plain;
+}
+
+/**
+ * Catalogue and calendar names are written "Publisher — Section". The interface sets such parts
+ * apart with a colon, never with a dash.
+ */
+export function plainName(name: string | null | undefined): string {
+  return (name ?? "").replace(/\s+[—–]\s+/g, ": ");
 }
 
 /** Only absolute http(s) URLs become links. Feed items, model output and catalogue entries

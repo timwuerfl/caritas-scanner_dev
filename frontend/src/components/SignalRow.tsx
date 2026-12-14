@@ -1,20 +1,19 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { layerLabel, relationLabel, safeUrl } from "../domain";
-import { fmtDate, fmtNum, pick, useLang, useT } from "../i18n";
+import { layerLabel, plainName, relationLabel, safeUrl } from "../domain";
+import { fmtDate, fmtNum, pick, useT } from "../i18n";
 import type { Meta, Signal } from "../types";
 import { qNumber, useQuestionsMap } from "../useQuestions";
-import { Corroboration, LayerName, Panorama, PanoramaBoard, Quote, StrengthMark, TopicTag } from "./ui";
+import { Corroboration, FactorBars, LayerName, Quote, ScoreMark, StrengthMark, TopicTag } from "./ui";
 
 /** Where an entity link goes: places filter the signal list, actors open in the network panel. */
 export function entityHref(slug: string, kind: string): string {
   return kind === "place" ? `/signale?entity=${encodeURIComponent(slug)}` : `/netz?akteur=${encodeURIComponent(slug)}`;
 }
 
-/** One signal as a row; expands to its full reading: summary, panorama board, questions, story. */
+/** One signal as a row; expands to its full reading: summary, score factors, questions, story. */
 export function SignalRow({ s, meta, showLayer = true, compact = false }: { s: Signal; meta: Meta | null; showLayer?: boolean; compact?: boolean }) {
-  const { lang } = useLang();
   const t = useT();
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<Signal | null>(null);
@@ -31,36 +30,36 @@ export function SignalRow({ s, meta, showLayer = true, compact = false }: { s: S
     }
   }
 
-  const head = pick(s, "headline", lang);
+  const head = pick(s, "headline");
   const d = detail ?? s;
   const original = s.original_title && s.original_title.trim() !== head.trim() ? s.original_title : null;
+  const type = meta?.signal_types?.[s.signal_type]?.de ?? s.signal_type;
 
   return (
-    <article className="rule py-2.5">
-      <button onClick={() => void toggle()} className="w-full text-left flex gap-3 items-start cursor-pointer" aria-expanded={open}>
-        <Panorama factors={s.factors} title={`${t("score")} ${fmtNum(s.score, lang, 3)}`} />
-        <div className="min-w-0 flex-1">
-          <h3 className={`serif leading-snug ${compact ? "text-[1rem]" : "text-[1.08rem]"}`}>{head}</h3>
-          {original && (
-            <p className={`text-xs text-ink-3 mt-0.5 ${compact ? "line-clamp-1" : ""}`} title={original}>
+    <article className="rule">
+      <button type="button" onClick={() => void toggle()} className="hit w-full text-left flex gap-[18px] items-start py-3.5 pr-3" aria-expanded={open}>
+        <ScoreMark score={s.score} />
+        <span className="block min-w-0 flex-1">
+          <span className={`block font-medium ${compact ? "text-[15.5px] leading-[22px]" : "text-[16.5px] leading-[23px]"}`}>{head}</span>
+          {original && !compact && (
+            <span className="block mut text-[13.5px] leading-[20px] mt-0.5" title={original}>
               {t("original")}: {original}
-            </p>
+            </span>
           )}
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-3">
+          <span className="meta mt-1">
+            {s.source_name && <span>{plainName(s.source_name)}</span>}
             {showLayer && <LayerName layer={s.layer} meta={meta} />}
-            {s.source_name && <span>{s.source_name}</span>}
-            <span>{fmtDate(s.published_at, lang)}</span>
-            {!compact && <span>{meta?.signal_types?.[s.signal_type]?.[lang] ?? s.signal_type}</span>}
+            <span>{fmtDate(s.published_at)}</span>
             <Corroboration s={s} />
-          </div>
-        </div>
+          </span>
+        </span>
+        {!compact && <span className="tag shrink-0 mt-0.5 max-sm:hidden">{type}</span>}
       </button>
 
       {open && (
-        <div className={`fade-in mt-3 ml-[42px] grid gap-5 ${compact ? "" : "md:grid-cols-[1fr_300px]"}`}>
-          <div className="text-sm min-w-0">
-            <p className="leading-relaxed max-w-[68ch]">{pick(d, "summary", lang)}</p>
-            {lang === "en" && s.headline_de && <p className="text-xs text-ink-3 italic mt-2">{s.headline_de}</p>}
+        <div className="fade-in sheet !py-5 mb-4 ml-[78px] max-md:ml-0 grid gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1fr)_260px]">
+          <div className="min-w-0">
+            <p className="max-w-[68ch]">{pick(d, "summary")}</p>
             {d.topics.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {d.topics.map((c) => (
@@ -69,30 +68,32 @@ export function SignalRow({ s, meta, showLayer = true, compact = false }: { s: S
               </div>
             )}
             {d.entities && d.entities.length > 0 && (
-              <p className="mt-3 text-xs">
-                <span className="label mr-2">{t("actors")}</span>
-                {d.entities.map((e, i) => (
-                  <span key={e.slug}>
-                    {i > 0 && ", "}
-                    <Link to={entityHref(e.slug, e.kind)} className="link">
-                      {e.name}
-                    </Link>
-                  </span>
-                ))}
-              </p>
+              <div className="mt-4">
+                <h4 className="cap mut mb-1">{t("actors")}</h4>
+                <p className="text-[14px]">
+                  {d.entities.map((e, i) => (
+                    <span key={e.slug}>
+                      {i > 0 && ", "}
+                      <Link to={entityHref(e.slug, e.kind)} className="link">
+                        {e.name}
+                      </Link>
+                    </span>
+                  ))}
+                </p>
+              </div>
             )}
-            {d.places.length > 0 && (!d.entities || d.entities.length === 0) && <p className="mt-2 text-xs text-ink-3">{d.places.join(", ")}</p>}
+            {d.places.length > 0 && (!d.entities || d.entities.length === 0) && <p className="mut mt-3 text-[14px]">{d.places.join(", ")}</p>}
             {d.judgements && d.judgements.length > 0 && <Judgements s={d} />}
             {d.edges && d.edges.length > 0 && (
               <div className="mt-4">
-                <div className="label mb-1">{t("relations_seen")}</div>
-                <ul className="text-xs space-y-1">
+                <h4 className="cap mut mb-1">{t("relations_seen")}</h4>
+                <ul className="text-[14px] space-y-1">
                   {d.edges.map((e) => (
                     <li key={e.id}>
                       <Link to={`/netz?akteur=${encodeURIComponent(e.a)}`} className="link">
                         {e.a}
                       </Link>{" "}
-                      <span className="text-ink-3">{relationLabel(e.relation, meta, lang)}</span>{" "}
+                      <span className="mut">{relationLabel(e.relation, meta)}</span>{" "}
                       <Link to={`/netz?akteur=${encodeURIComponent(e.b)}`} className="link">
                         {e.b}
                       </Link>
@@ -102,33 +103,37 @@ export function SignalRow({ s, meta, showLayer = true, compact = false }: { s: S
               </div>
             )}
             {d.url && (
-              <a href={safeUrl(d.url)} target="_blank" rel="noreferrer" className="btn btn-quiet inline-block mt-4">
-                {t("open")} ↗
+              <a href={safeUrl(d.url)} target="_blank" rel="noreferrer" className="btn btn-small mt-5">
+                {t("open")}
               </a>
             )}
           </div>
-          <aside className="text-xs min-w-0">
-            <div className="label mb-1">{t("factors")}</div>
-            <PanoramaBoard factors={d.factors} score={d.score} />
+          <aside className="min-w-0">
+            <h4 className="cap mut mb-2">{t("factors")}</h4>
+            <FactorBars factors={d.factors} score={d.score} />
+            <p className="meta mt-3">
+              <span>{type}</span>
+            </p>
             {d.story && d.story.members && d.story.members.length > 1 && (
-              <div className="mt-4">
-                <div className="label mb-1">
-                  {t("story_members")}, {t("confidence")} {fmtNum(d.story.confidence, lang)}
-                </div>
-                <ul className="space-y-1">
+              <div className="mt-5">
+                <h4 className="cap mut mb-1">{t("story_members")}</h4>
+                <p className="mut text-[13.5px] mb-1">
+                  {t("confidence")} {fmtNum(d.story.confidence)}
+                </p>
+                <ul className="text-[13.5px] leading-[20px] space-y-1.5">
                   {d.story.members.map((m) => (
-                    <li key={m.id} className="flex gap-2">
-                      <span className="text-ink-3 w-14 shrink-0">{fmtDate(m.published_at, lang)}</span>
+                    <li key={m.id} className="grid grid-cols-[58px_minmax(0,1fr)] gap-2">
+                      <span className="mut num">{fmtDate(m.published_at)}</span>
                       <span className="min-w-0">
                         {m.url ? (
                           <a href={safeUrl(m.url)} target="_blank" rel="noreferrer" className="link">
-                            {m.source_name}
+                            {plainName(m.source_name)}
                           </a>
                         ) : (
-                          m.source_name
+                          plainName(m.source_name)
                         )}
-                        {m.is_founder && <span className="text-fir ml-1">({t("founder")})</span>}
-                        {m.layer && <span className="text-ink-3 ml-1">{layerLabel(m.layer, meta, lang)}</span>}
+                        {m.is_founder && <span className="font-bold ml-1.5">{t("founder")}</span>}
+                        {m.layer && <span className="mut block">{layerLabel(m.layer, meta)}</span>}
                       </span>
                     </li>
                   ))}
@@ -143,25 +148,26 @@ export function SignalRow({ s, meta, showLayer = true, compact = false }: { s: S
 }
 
 function Judgements({ s }: { s: Signal }) {
-  const { lang } = useLang();
   const t = useT();
   const qs = useQuestionsMap();
   return (
     <div className="mt-4">
-      <div className="label mb-1">{t("bears_on")}</div>
-      <ul className="space-y-2">
+      <h4 className="cap mut mb-1">{t("bears_on")}</h4>
+      <ul>
         {s.judgements!.map((j) => {
           const q = qs[j.question_id];
           return (
-            <li key={j.id} className="border-l-2 border-rust pl-3">
-              <Link to={`/fragen/${j.question_id}`} className="link text-xs">
-                {t("q_no")} {qNumber(j.question_id)}
-                {q ? `: ${pick(q, j.direction === "for" ? "for_label" : "against_label", lang)}` : ""}
-              </Link>
-              <span className="ml-2 text-xs">
-                <StrengthMark strength={j.strength} />
-              </span>
-              <Quote text={j.quote} className="text-sm mt-0.5" />
+            <li key={j.id} className="border-t border-rule py-2.5 first:border-t-0">
+              <p className="text-[14px]">
+                <Link to={`/fragen/${j.question_id}`} className="link font-medium">
+                  {t("q_label", { n: qNumber(j.question_id) })}
+                </Link>
+                {q && <span className="ml-2">{pick(q, j.direction === "for" ? "for_label" : "against_label")}</span>}
+                <span className="mut ml-2">
+                  <StrengthMark strength={j.strength} />
+                </span>
+              </p>
+              <Quote text={j.quote} className="mt-1" />
             </li>
           );
         })}

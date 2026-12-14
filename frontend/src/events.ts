@@ -1,5 +1,6 @@
+import { plainName } from "./domain";
 import { dayKey, parseDay } from "./i18n";
-import type { EventKind, EventOut, Lang } from "./types";
+import type { EventKind, EventOut } from "./types";
 
 /** Kind, inferred for rows from an older backend that does not send it. */
 export function eventKind(e: EventOut): EventKind {
@@ -7,12 +8,12 @@ export function eventKind(e: EventOut): EventKind {
   return e.deadline && !e.start_date ? "deadline" : "event";
 }
 
-export function eventName(e: EventOut, lang: Lang): string {
-  return (lang === "en" && e.name_en) || e.name;
+export function eventName(e: EventOut): string {
+  return plainName(e.name);
 }
 
-export function eventNote(e: EventOut, lang: Lang): string {
-  return (lang === "en" ? e.note_en || e.note_de : e.note_de || e.note_en) ?? "";
+export function eventNote(e: EventOut): string {
+  return e.note_de ?? "";
 }
 
 /** The date a row is filed under: the deadline, else its start. */
@@ -58,4 +59,33 @@ export function eventRange(daysAhead: number): { from: string; to: string } {
   const to = new Date(now);
   to.setDate(now.getDate() + daysAhead);
   return { from: dayKey(from), to: dayKey(to) };
+}
+
+/** One dated line of the calendar: a deadline, a date, or the start or end of a window. */
+export type AgendaEntry = { key: string; date: string; role: "deadline" | "event" | "start" | "end"; e: EventOut };
+
+const ROLE_ORDER = { deadline: 0, end: 1, start: 2, event: 3 } as const;
+
+/**
+ * Everything that happens on a day from `from` on, in date order. Windows contribute their start
+ * and their end; an event with a separate registration deadline contributes both.
+ */
+export function agenda(items: EventOut[], from: string): AgendaEntry[] {
+  const out: AgendaEntry[] = [];
+  const add = (key: string, date: string | null | undefined, role: AgendaEntry["role"], e: EventOut) => {
+    const d = date?.slice(0, 10);
+    if (d && d >= from) out.push({ key, date: d, role, e });
+  };
+  for (const e of items) {
+    const k = eventKind(e);
+    if (k === "deadline") add(`${e.id}-d`, e.deadline ?? e.start_date, "deadline", e);
+    else if (k === "window") {
+      add(`${e.id}-s`, e.start_date, "start", e);
+      add(`${e.id}-e`, e.end_date, "end", e);
+    } else {
+      add(`${e.id}-v`, e.start_date ?? e.deadline, "event", e);
+      if (e.deadline && e.start_date && e.deadline !== e.start_date) add(`${e.id}-dl`, e.deadline, "deadline", e);
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
 }

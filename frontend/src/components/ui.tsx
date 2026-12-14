@@ -1,13 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { isNotFound } from "../api";
-import { layerLabel, topicLabel, safeUrl } from "../domain";
-import { fmtDate, fmtNum, pick, quoted, useLang, useT, type Key } from "../i18n";
-import { LAYER_COLOR, type CitedSignal, type Factors, type Layer, type Meta, type Movement, type QuestionLabels, type Signal, type WeekPoint } from "../types";
+import { layerLabel, plainName, safeUrl, topicLabel } from "../domain";
+import { fmtDate, fmtNum, pick, quoted, useT, type Key } from "../i18n";
+import type { CitedSignal, Factors, Layer, Meta, Movement, QuestionLabels, Signal, WeekPoint } from "../types";
 
 // ---------------------------------------------------------------------------------------------
-// The signature: a Bergpanorama. Five summits, one per score factor, read left to right like
-// the panorama boards on the Wallberg or the Wendelstein. A tall ridge is a strong signal.
+// Score: one number and a bar; the five factors behind it as five bars
 // ---------------------------------------------------------------------------------------------
 export const FACTOR_ORDER: (keyof Factors)[] = ["authority", "regional_relevance", "novelty", "consequence", "forward_lag"];
 
@@ -18,100 +17,72 @@ function factorValue(f: Factors | null | undefined, k: keyof Factors): number {
   return Math.max(0, Math.min(1, v));
 }
 
-function ridgePath(vals: number[], x0: number, w: number, top: number, h: number): string {
-  const step = w / vals.length;
-  const y = (v: number) => (top + h - v * h).toFixed(2);
-  let d = `M${x0},${top + h} L${x0},${y(vals[0] * 0.22)}`;
-  vals.forEach((v, i) => {
-    if (i > 0) d += ` L${(x0 + step * i).toFixed(2)},${y(Math.min(v, vals[i - 1]) * 0.42)}`;
-    d += ` L${(x0 + step * (i + 0.5)).toFixed(2)},${y(v)}`;
-  });
-  d += ` L${x0 + w},${y(vals[vals.length - 1] * 0.22)} L${x0 + w},${top + h} Z`;
-  return d;
-}
-
-export function Panorama({ factors, title }: { factors: Factors; title?: string }) {
-  const vals = FACTOR_ORDER.map((k) => factorValue(factors, k));
-  const w = 30;
-  const h = 13;
+function Bar({ value, className = "" }: { value: number; className?: string }) {
   return (
-    <svg width={w} height={h + 1} viewBox={`0 0 ${w} ${h + 1}`} role="img" aria-label={title ?? "Score"} className="shrink-0 mt-[3px]">
-      <title>{title}</title>
-      <path d={ridgePath(vals, 0, w, 0, h)} fill="var(--color-fir)" />
-      <line x1={0} x2={w} y1={h + 0.5} y2={h + 0.5} stroke="var(--color-ink)" strokeWidth={1} />
-    </svg>
+    <span aria-hidden className={`block relative h-[3px] bg-track ${className}`}>
+      <span className="absolute inset-y-0 left-0 bg-ink" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
+    </span>
   );
 }
 
-/** The panorama board: each summit named, with its value, on a leader line. */
-export function PanoramaBoard({ factors, score }: { factors: Factors; score: number }) {
-  const { lang } = useLang();
+/** "0,72" over a short bar: the score a signal is ranked by. */
+export function ScoreMark({ score }: { score: number }) {
   const t = useT();
-  const vals = FACTOR_ORDER.map((k) => factorValue(factors, k));
-  const W = 196;
-  const H = 44;
-  const top = 74;
-  const step = W / vals.length;
-  const labels = FACTOR_ORDER.map((k, i) => `${t(`f_${k}` as Key)} ${fmtNum(vals[i], lang)}`);
   return (
-    <figure className="m-0">
-      <svg width={W + 92} height={top + H + 4} viewBox={`0 0 ${W + 92} ${top + H + 4}`} role="img" aria-label={t("factors")} className="block max-w-full">
-        <title>{labels.join(", ")}</title>
-        <path d={ridgePath(vals, 0, W, top, H)} fill="var(--color-fir)" />
-        <line x1={0} x2={W} y1={top + H + 0.5} y2={top + H + 0.5} stroke="var(--color-ink)" />
-        {vals.map((v, i) => {
-          const x = step * (i + 0.5);
-          const py = top + H - v * H;
+    <span className="block w-[60px] shrink-0" title={`${t("score")} ${fmtNum(score, 3)}`}>
+      <span className="num block font-bold leading-[22px]">{fmtNum(score)}</span>
+      <Bar value={score} className="mt-[5px]" />
+    </span>
+  );
+}
+
+/** Each factor named, with its value. */
+export function FactorBars({ factors, score }: { factors: Factors; score: number }) {
+  const t = useT();
+  return (
+    <div>
+      <dl className="grid grid-cols-[auto_minmax(40px,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-[13.5px] leading-[20px]">
+        {FACTOR_ORDER.map((k) => {
+          const v = factorValue(factors, k);
           return (
-            <g key={i}>
-              <line x1={x} x2={x} y1={py - 2} y2={top - 8} stroke="var(--color-ink-3)" strokeWidth={0.75} />
-              <text x={x + 1} y={top - 11} transform={`rotate(-38 ${x + 1} ${top - 11})`} fontSize={10.5} fill="var(--color-ink-2)">
-                {labels[i]}
-              </text>
-            </g>
+            <Fragment key={k}>
+              <dt>{t(`f_${k}` as Key)}</dt>
+              <dd className="m-0">
+                <Bar value={v} />
+              </dd>
+              <dd className="m-0 num text-right">{fmtNum(v)}</dd>
+            </Fragment>
           );
         })}
-      </svg>
-      <figcaption className="text-xs text-ink-2 mt-1 num">
-        {t("score")} {fmtNum(score, lang, 3)}
-      </figcaption>
-    </figure>
+      </dl>
+      <p className="num text-[13.5px] mt-2">
+        <span className="mut">{t("score")}</span> <span className="font-bold">{fmtNum(score, 3)}</span>
+      </p>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------------------------
 // Layers, topics, small marks
 // ---------------------------------------------------------------------------------------------
-export function LayerDot({ layer }: { layer: Layer | string | null | undefined }) {
-  return <span className="layer-bar" style={{ background: layer ? (LAYER_COLOR[layer as Layer] ?? "#c9c4b6") : "#c9c4b6" }} aria-hidden />;
-}
-
 export function LayerName({ layer, meta }: { layer: Layer | string | null | undefined; meta: Meta | null }) {
-  const { lang } = useLang();
   if (!layer) return null;
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <LayerDot layer={layer} />
-      <span>{layerLabel(layer, meta, lang)}</span>
-    </span>
-  );
+  return <span>{layerLabel(layer, meta)}</span>;
 }
 
 export function TopicTag({ code, meta }: { code: string; meta: Meta | null }) {
-  const { lang } = useLang();
   return (
-    <Link to={`/signale?topic=${encodeURIComponent(code)}`} className="text-[0.72rem] border border-rule px-1.5 py-[1px] text-ink-2 hover:border-fir hover:text-fir">
-      {topicLabel(code, meta, lang)}
+    <Link to={`/signale?topic=${encodeURIComponent(code)}`} className="hit border border-rule px-1.5 text-[12px] leading-[20px]">
+      {topicLabel(code, meta)}
     </Link>
   );
 }
 
 export function Corroboration({ s }: { s: Signal }) {
   const t = useT();
-  const { lang } = useLang();
   if (!s.story || s.story.distinct_sources <= 1) return null;
   return (
-    <span className="text-fir" title={`${t("confidence")} ${fmtNum(s.story.confidence, lang)}`}>
+    <span title={`${t("confidence")} ${fmtNum(s.story.confidence)}`}>
       {s.story.distinct_sources} {t("sources_n")}
     </span>
   );
@@ -123,68 +94,45 @@ export function Corroboration({ s }: { s: Signal }) {
 /** Squash the running balance into (-1, 1): a balance of 3 already leans most of the way. */
 const lean = (b: number) => Math.tanh(b / 3);
 
+/**
+ * A hairline with a tick at the middle; a heavy stroke runs from the tick to the square that
+ * marks the balance. The side it leans to is named in bold underneath.
+ */
 export function TiltBar({ q, balance, movement, size = "s" }: { q: QuestionLabels; balance: number; movement: Movement; size?: "s" | "l" }) {
-  const { lang } = useLang();
-  const w = size === "l" ? 360 : 168;
-  const h = 14;
+  const w = size === "l" ? 520 : 220;
+  const h = 16;
   const cx = w / 2;
-  const mx = cx + lean(balance) * (cx - 5);
+  const mx = cx + lean(balance) * (cx - 6);
   const quiet = movement === "quiet" && Math.abs(balance) < 0.05;
-  const forL = pick(q, "for_label", lang);
-  const againstL = pick(q, "against_label", lang);
+  const forL = pick(q, "for_label");
+  const againstL = pick(q, "against_label");
   const toward = balance > 0.05 ? "for" : balance < -0.05 ? "against" : null;
   return (
     <div style={{ width: w }} className="max-w-full">
-      <div className={`flex justify-between gap-3 leading-tight ${size === "l" ? "text-sm" : "text-[0.7rem]"}`}>
-        <span className={toward === "against" ? "text-ink font-medium" : "text-ink-3"}>{againstL}</span>
-        <span className={`text-right ${toward === "for" ? "text-ink font-medium" : "text-ink-3"}`}>{forL}</span>
-      </div>
-      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: "auto" }} role="img" aria-label={`${againstL} ← → ${forL}: ${fmtNum(balance, lang, 1)}`} className="block mt-0.5">
-        <line x1={0} x2={w} y1={h / 2} y2={h / 2} stroke="var(--color-rule)" strokeWidth={2} />
-        <line x1={cx} x2={cx} y1={1} y2={h - 1} stroke="var(--color-ink-3)" strokeWidth={1} />
-        {!quiet && <rect x={Math.min(cx, mx)} y={h / 2 - 2} width={Math.abs(mx - cx)} height={4} fill="var(--color-rust)" />}
-        <circle cx={mx} cy={h / 2} r={4} fill={quiet ? "var(--color-paper)" : "var(--color-rust)"} stroke={quiet ? "var(--color-ink-3)" : "var(--color-rust)"} strokeWidth={1.25} />
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: "auto" }} role="img" aria-label={`${againstL}, ${forL}: ${fmtNum(balance, 1)}`} className="block">
+        <line x1={0} x2={w} y1={h / 2} y2={h / 2} stroke="currentColor" strokeWidth={1} />
+        <line x1={cx} x2={cx} y1={0} y2={h} stroke="currentColor" strokeWidth={1} />
+        {!quiet && <rect x={Math.min(cx, mx)} y={h / 2 - 2.5} width={Math.abs(mx - cx)} height={5} fill="currentColor" />}
+        <rect x={mx - 4.5} y={h / 2 - 4.5} width={9} height={9} fill="var(--color-bg)" stroke="currentColor" strokeWidth={1.25} />
       </svg>
+      <div className={`flex justify-between gap-4 mt-1.5 ${size === "l" ? "text-[13.5px] leading-[19px]" : "text-[12px] leading-[17px]"}`}>
+        <span className={toward === "against" ? "font-bold" : "mut"}>{againstL}</span>
+        <span className={`text-right ${toward === "for" ? "font-bold" : "mut"}`}>{forL}</span>
+      </div>
     </div>
   );
 }
 
 export function MovementText({ q, movement, className = "" }: { q: QuestionLabels; movement: Movement; className?: string }) {
-  const { lang } = useLang();
   const t = useT();
-  if (movement === "for")
-    return (
-      <span className={className}>
-        <span className="text-rust" aria-hidden>
-          →{" "}
-        </span>
-        {pick(q, "for_label", lang)}
-      </span>
-    );
-  if (movement === "against")
-    return (
-      <span className={className}>
-        <span className="text-rust" aria-hidden>
-          ←{" "}
-        </span>
-        {pick(q, "against_label", lang)}
-      </span>
-    );
-  if (movement === "mixed")
-    return (
-      <span className={className}>
-        <span className="text-rust" aria-hidden>
-          ↔{" "}
-        </span>
-        {t("mv_mixed")}
-      </span>
-    );
-  return <span className={`text-ink-3 ${className}`}>{t("mv_quiet")}</span>;
+  if (movement === "for") return <span className={className}>{t("mv_toward", { label: pick(q, "for_label") })}</span>;
+  if (movement === "against") return <span className={className}>{t("mv_toward", { label: pick(q, "against_label") })}</span>;
+  if (movement === "mixed") return <span className={className}>{t("mv_mixed")}</span>;
+  return <span className={`mut ${className}`}>{t("mv_quiet")}</span>;
 }
 
 /** Twelve weeks of running balance; up is "for", down is "against". */
 export function BalanceSpark({ series, q, size = "s" }: { series: WeekPoint[]; q?: QuestionLabels; size?: "s" | "l" }) {
-  const { lang } = useLang();
   const t = useT();
   const L = size === "l";
   const W = L ? 560 : 120;
@@ -203,7 +151,7 @@ export function BalanceSpark({ series, q, size = "s" }: { series: WeekPoint[]; q
   const last = series[series.length - 1];
   const tip = (p: WeekPoint) => {
     const kw = `${t("week_short")} ${weekNo(p.week)}`;
-    return `${kw}: ${p.balance >= 0 ? "+" : ""}${fmtNum(p.balance, lang, 1)} (${p.n} ${t("q_evidence")})`;
+    return `${kw}: ${p.balance >= 0 ? "+" : ""}${fmtNum(p.balance, 1)} (${p.n} ${t("q_evidence")})`;
   };
   return (
     <svg
@@ -216,26 +164,26 @@ export function BalanceSpark({ series, q, size = "s" }: { series: WeekPoint[]; q
       <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--color-rule)" strokeDasharray="2 2" />
       {size === "l" && q && (
         <>
-          <text x={0} y={11} fontSize={11} fill="var(--color-ink-3)">
-            ↑ {pick(q, "for_label", lang)}
+          <text x={0} y={11} fontSize={11} fill="var(--color-mut)">
+            {pick(q, "for_label")}
           </text>
-          <text x={0} y={bottom + 14} fontSize={11} fill="var(--color-ink-3)">
-            ↓ {pick(q, "against_label", lang)}
+          <text x={0} y={bottom + 14} fontSize={11} fill="var(--color-mut)">
+            {pick(q, "against_label")}
           </text>
           <line x1={0} x2={W} y1={H - 16} y2={H - 16} stroke="var(--color-ink)" />
           {series.map((p, i) =>
             i % 2 === series.length % 2 ? null : (
-              <text key={p.week} x={x(i)} y={H - 3} textAnchor="middle" fontSize={10} fill="var(--color-ink-3)">
+              <text key={p.week} x={x(i)} y={H - 3} textAnchor="middle" fontSize={10} fill="var(--color-mut)">
                 {weekNo(p.week)}
               </text>
             ),
           )}
         </>
       )}
-      <polyline points={pts} fill="none" stroke="var(--color-ink-2)" strokeWidth={size === "l" ? 2 : 1.5} strokeLinejoin="round" />
+      <polyline points={pts} fill="none" stroke="var(--color-ink)" strokeWidth={size === "l" ? 2 : 1.5} strokeLinejoin="round" />
       {size === "l" &&
-        series.map((p, i) => (p.n > 0 ? <circle key={p.week} cx={x(i)} cy={y(p.balance)} r={Math.min(6, 2.5 + p.n)} fill="var(--color-paper)" stroke="var(--color-ink-2)" strokeWidth={1.25} /> : null))}
-      <circle cx={x(series.length - 1)} cy={y(last.balance)} r={size === "l" ? 4 : 2.5} fill="var(--color-rust)" />
+        series.map((p, i) => (p.n > 0 ? <rect key={p.week} x={x(i) - 3.5} y={y(p.balance) - 3.5} width={7} height={7} fill="var(--color-bg)" stroke="var(--color-ink)" strokeWidth={1.25} /> : null))}
+      <rect x={x(series.length - 1) - (L ? 4 : 2.5)} y={y(last.balance) - (L ? 4 : 2.5)} width={L ? 8 : 5} height={L ? 8 : 5} fill="var(--color-ink)" />
       {series.map((p, i) => (
         <rect key={`h${p.week}`} x={x(i) - step / 2} y={0} width={step} height={H} fill="transparent">
           <title>{tip(p)}</title>
@@ -257,56 +205,36 @@ function weekNo(iso: string): number | string {
 
 export function StrengthMark({ strength }: { strength: string }) {
   const t = useT();
-  const n = strength === "strong" ? 3 : strength === "moderate" ? 2 : 1;
   const key = (strength === "strong" ? "st_strong" : strength === "moderate" ? "st_moderate" : "st_weak") as Key;
-  return (
-    <span className="inline-flex items-center gap-1 text-ink-3" title={t(key)}>
-      <span aria-hidden className="inline-flex gap-[2px]">
-        {[1, 2, 3].map((i) => (
-          <span key={i} className={`inline-block w-[5px] h-[5px] rounded-full ${i <= n ? "bg-rust" : "border border-rule"}`} />
-        ))}
-      </span>
-      {t(key)}
-    </span>
-  );
+  return <span>{t(key)}</span>;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Cited signals (the short shape embedded in questions, network and report payloads)
 // ---------------------------------------------------------------------------------------------
-export function CitedSignalLine({ s, compact = false }: { s: CitedSignal | null | undefined; compact?: boolean }) {
-  const { lang } = useLang();
+export function CitedSignalLine({ s, meta = null }: { s: CitedSignal | null | undefined; meta?: Meta | null }) {
   if (!s) return null;
-  const head = pick(s, "headline", lang);
-  const german = lang === "en" && s.headline_de && s.headline_de !== head ? s.headline_de : null;
+  const head = pick(s, "headline");
   return (
-    <div className={compact ? "text-[0.85rem]" : "text-sm"}>
-      <div className="flex items-start gap-2">
-        <span className="mt-[0.4em]">
-          <LayerDot layer={s.layer} />
-        </span>
-        <div className="min-w-0">
-          {s.url ? (
-            <a href={safeUrl(s.url)} target="_blank" rel="noreferrer" className="link leading-snug">
-              {head}&nbsp;<span aria-hidden>↗</span>
-            </a>
-          ) : (
-            <span className="leading-snug">{head}</span>
-          )}
-          {german && <div className="text-xs text-ink-3 italic mt-0.5">{german}</div>}
-          <div className="text-xs text-ink-3 mt-0.5 flex flex-wrap gap-x-3">
-            {s.source_name && <span>{s.source_name}</span>}
-            <span>{fmtDate(s.published_at, lang)}</span>
-          </div>
-        </div>
+    <div className="min-w-0">
+      {s.url ? (
+        <a href={safeUrl(s.url)} target="_blank" rel="noreferrer" className="link">
+          {head}
+        </a>
+      ) : (
+        <span>{head}</span>
+      )}
+      <div className="meta mt-1">
+        {s.source_name && <span>{plainName(s.source_name)}</span>}
+        {s.layer && <span>{layerLabel(s.layer, meta)}</span>}
+        <span>{fmtDate(s.published_at)}</span>
       </div>
     </div>
   );
 }
 
 export function Quote({ text, className = "" }: { text: string; className?: string }) {
-  const { lang } = useLang();
-  return <blockquote className={`serif m-0 ${className}`}>{quoted(text, lang)}</blockquote>;
+  return <blockquote className={`m-0 ${className}`}>{quoted(text)}</blockquote>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -314,23 +242,22 @@ export function Quote({ text, className = "" }: { text: string; className?: stri
 // ---------------------------------------------------------------------------------------------
 export function Empty({ k = "none_yet", children }: { k?: Key; children?: ReactNode }) {
   const t = useT();
-  return <p className="text-ink-3 text-sm py-6 max-w-[62ch]">{children ?? t(k)}</p>;
+  return <p className="mut py-5 max-w-[62ch]">{children ?? t(k)}</p>;
 }
 
 export function Loading() {
   const t = useT();
-  return <p className="label py-8">{t("loading")}</p>;
+  return <p className="cap mut py-8">{t("loading")}</p>;
 }
 
 export function ErrorBox({ error, retry }: { error: Error; retry?: () => void }) {
   const t = useT();
   return (
-    <div className="border border-ink text-sm p-3 my-4 max-w-[70ch]">
-      <p>
-        {t("error")} <span className="text-xs text-ink-3">{error.message}</span>
-      </p>
+    <div className="border border-ink p-4 my-4 max-w-[70ch]">
+      <p>{t("error")}</p>
+      <p className="mut text-[13.5px] mt-1">{error.message}</p>
       {retry && (
-        <button className="btn mt-2" onClick={retry}>
+        <button type="button" className="btn btn-small mt-3" onClick={retry}>
           {t("retry")}
         </button>
       )}
@@ -344,18 +271,17 @@ export function Fail({ error, retry, emptyKey }: { error: Error; retry?: () => v
   return <ErrorBox error={error} retry={retry} />;
 }
 
-export function Section({ title, hint, right, children, id }: { title?: ReactNode; hint?: ReactNode; right?: ReactNode; children: ReactNode; id?: string }) {
+/** A ruled block: a heavy line, a small capital heading, an optional note on the right. */
+export function Section({ title, hint, right, children, id, className = "" }: { title?: ReactNode; hint?: ReactNode; right?: ReactNode; children: ReactNode; id?: string; className?: string }) {
   return (
-    <section className="mt-10" id={id}>
+    <section className={`rule-strong pt-4 ${className}`} id={id}>
       {(title || right) && (
-        <header className="rule-strong pt-2 mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <div>
-            {title && <h2 className="display text-[1.35rem] leading-tight">{title}</h2>}
-            {hint && <p className="text-sm text-ink-3 mt-0.5 max-w-[70ch]">{hint}</p>}
-          </div>
-          {right}
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 mb-3 min-h-[24px]">
+          {title && <h2 className="cap">{title}</h2>}
+          {right && <div className="text-[13.5px]">{right}</div>}
         </header>
       )}
+      {hint && <p className="mut text-[14px] leading-[21px] max-w-[75ch] mb-3">{hint}</p>}
       {children}
     </section>
   );
@@ -386,9 +312,9 @@ export function CopyButton({ text }: { text: string }) {
   }
   return (
     <span className="inline-flex items-center gap-3">
-      {state === "fail" && <span className="text-xs text-ink-3">{t("copy_failed")}</span>}
-      <button className={state === "ok" ? "btn btn-fir" : "btn"} onClick={() => void copy()} aria-live="polite">
-        {state === "ok" ? `${t("copied")} ✓` : t("copy")}
+      {state === "fail" && <span className="mut text-[13px]">{t("copy_failed")}</span>}
+      <button type="button" className={state === "ok" ? "btn btn-small btn-pri" : "btn btn-small"} onClick={() => void copy()} aria-live="polite">
+        {state === "ok" ? t("copied") : t("copy")}
       </button>
     </span>
   );

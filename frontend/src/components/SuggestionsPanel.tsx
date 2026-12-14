@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { api, errorDetail, HttpError } from "../api";
 import { layerLabel, METHOD_LABELS, safeUrl } from "../domain";
-import { daysUntil, fmtDate, pick, useLang, useT, type Key } from "../i18n";
+import { daysUntil, fmtDate, pick, useT, type Key } from "../i18n";
 import type { Meta, Suggestion } from "../types";
 import { useAsync } from "../useAsync";
-import { Empty, Fail, LayerDot, Loading, Section } from "./ui";
+import { Empty, Fail, Loading, Section } from "./ui";
 
 const HISTORY_STATUS_KEY: Record<string, Key> = {
   adopted: "src_status_adopted",
@@ -21,7 +21,7 @@ type RowError = { text: string; detail?: string };
  * after seven days unless declined. This panel shows what is open, lets staff act on it, and
  * keeps a collapsed record of what was already decided (Task 9's /api/suggestions).
  */
-export function SuggestionsPanel({ meta }: { meta: Meta | null }) {
+export function SuggestionsPanel({ meta, onShowSource }: { meta: Meta | null; onShowSource?: (slug: string) => void }) {
   const t = useT();
   const res = useAsync(() => api.suggestions("all"), []);
   const [running, setRunning] = useState(false);
@@ -57,7 +57,7 @@ export function SuggestionsPanel({ meta }: { meta: Meta | null }) {
       else await api.adoptSuggestion(id);
       res.reload();
     } catch (e) {
-      // 409 always means someone else already resolved it (the router's own English detail
+      // 409 always means someone else already resolved it (the router's own detail
       // string is not meant for display); 422 is a failed re-verification, with a reason worth
       // showing, quieter, after a translated headline.
       let err: RowError;
@@ -72,9 +72,9 @@ export function SuggestionsPanel({ meta }: { meta: Meta | null }) {
   }
 
   const runner = (
-    <div className="flex flex-wrap items-center justify-end gap-3 max-w-full">
-      {runNotice && <p className="text-xs text-ink-3 max-w-[38ch]">{runNotice}</p>}
-      <button className="btn btn-quiet" onClick={() => void run()} disabled={running}>
+    <div className="flex flex-wrap items-center justify-end gap-4 max-w-full">
+      {runNotice && <p className="mut max-w-[38ch]">{runNotice}</p>}
+      <button type="button" className="btn btn-small" onClick={() => void run()} disabled={running}>
         {running ? t("src_run_running") : t("src_run_suggestions")}
       </button>
     </div>
@@ -82,14 +82,14 @@ export function SuggestionsPanel({ meta }: { meta: Meta | null }) {
 
   if (res.error) {
     return (
-      <Section title={t("src_suggestions")} hint={t("src_suggestions_rule")} right={runner}>
+      <Section className="mt-9" title={t("src_suggestions")} hint={t("src_suggestions_rule")} right={runner}>
         <Fail error={res.error} retry={res.reload} emptyKey="src_suggestions_none" />
       </Section>
     );
   }
   if (!res.data) {
     return (
-      <Section title={t("src_suggestions")} hint={t("src_suggestions_rule")}>
+      <Section className="mt-9" title={t("src_suggestions")} hint={t("src_suggestions_rule")}>
         <Loading />
       </Section>
     );
@@ -103,11 +103,11 @@ export function SuggestionsPanel({ meta }: { meta: Meta | null }) {
     .sort((a, b) => (b.resolved_at ?? b.suggested_at).localeCompare(a.resolved_at ?? a.suggested_at));
 
   return (
-    <Section title={t("src_suggestions")} hint={t("src_suggestions_rule")} right={runner}>
+    <Section className="mt-9" title={t("src_suggestions")} hint={t("src_suggestions_rule")} right={runner}>
       {pending.length === 0 ? (
         <Empty k="src_suggestions_none" />
       ) : (
-        <ul className="space-y-4">
+        <ul className="grid gap-5 lg:grid-cols-2">
           {pending.map((s) => (
             <SuggestionCard
               key={s.id}
@@ -124,13 +124,13 @@ export function SuggestionsPanel({ meta }: { meta: Meta | null }) {
 
       {history.length > 0 && (
         <div className="mt-5">
-          <button className="btn btn-quiet" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
+          <button type="button" className="btn btn-small" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
             {showHistory ? t("src_hide_history") : t("src_show_history")}
           </button>
           {showHistory && (
-            <ul className="mt-3 text-sm max-w-[70ch]">
+            <ul className="mt-3 max-w-[80ch]">
               {history.map((s) => (
-                <HistoryRow key={s.id} s={s} />
+                <HistoryRow key={s.id} s={s} onShowSource={onShowSource} />
               ))}
             </ul>
           )}
@@ -155,18 +155,17 @@ function SuggestionCard({
   onDecline: () => void;
   onAdopt: () => void;
 }) {
-  const { lang } = useLang();
   const t = useT();
   const link = s.url ?? s.feed_url;
   const days = daysUntil(s.adopt_after);
   const adoptText =
-    days === null ? null : days <= 0 ? t("src_adopt_today") : days === 1 ? t("src_adopt_in_1", { date: fmtDate(s.adopt_after, lang, { weekday: true }) }) : t("src_adopt_in_n", { date: fmtDate(s.adopt_after, lang, { weekday: true }), n: days });
+    days === null ? null : days <= 0 ? t("src_adopt_today") : days === 1 ? t("src_adopt_in_1", { date: fmtDate(s.adopt_after, { weekday: true }) }) : t("src_adopt_in_n", { date: fmtDate(s.adopt_after, { weekday: true }), n: days });
 
   return (
-    <li className="border border-rule p-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+    <li className="sheet !p-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
         <div className="min-w-0">
-          <h3 className="font-semibold leading-snug">
+          <h3 className="font-bold">
             {link ? (
               <a href={safeUrl(link)} target="_blank" rel="noreferrer" className="link">
                 {s.name}
@@ -175,39 +174,34 @@ function SuggestionCard({
               s.name
             )}
           </h3>
-          <p className="text-xs text-ink-3 mt-0.5 flex items-center gap-1.5 flex-wrap">
-            <LayerDot layer={s.layer} />
-            {layerLabel(s.layer, meta, lang)}
-            {s.places && s.places.length > 0 && <span>· {s.places.join(", ")}</span>}
+          <p className="meta mt-1">
+            <span>{layerLabel(s.layer, meta)}</span>
+            {s.places && s.places.length > 0 && <span>{s.places.join(", ")}</span>}
+            {s.method && <span>{METHOD_LABELS[s.method] ?? s.method}</span>}
+            {typeof s.items_at_check === "number" && (
+              <span className="num">
+                {s.items_at_check} {t("src_items_at_check")}
+              </span>
+            )}
           </p>
         </div>
-        {adoptText && <p className="text-xs text-ink-3 text-right whitespace-nowrap">{adoptText}</p>}
+        {adoptText && <p className="new">{adoptText}</p>}
       </div>
 
-      <p className="text-sm mt-2 max-w-[70ch] leading-relaxed">{pick(s, "rationale", lang)}</p>
-
-      <p className="text-xs text-ink-3 mt-1.5 num">
-        {s.method ? METHOD_LABELS[s.method]?.[lang] ?? s.method : "–"}
-        {typeof s.items_at_check === "number" && (
-          <>
-            {" "}
-            · {s.items_at_check} {t("src_items_at_check")}
-          </>
-        )}
-      </p>
+      <p className="mt-2.5 max-w-[70ch]">{pick(s, "rationale")}</p>
 
       {error && (
-        <p className="text-xs mt-2 max-w-[50ch]">
-          <span className="font-medium">{error.text}</span>
-          {error.detail && <span className="text-ink-3"> – {error.detail}</span>}
+        <p className="text-[13.5px] leading-[20px] mt-2.5 max-w-[60ch]">
+          <span className="font-bold">{error.text}</span>
+          {error.detail && <span className="block">{error.detail}</span>}
         </p>
       )}
 
-      <div className="mt-3 flex gap-2">
-        <button className="btn btn-quiet" onClick={onDecline} disabled={busy}>
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        <button type="button" className="btn btn-small" onClick={onDecline} disabled={busy}>
           {t("src_decline")}
         </button>
-        <button className="btn btn-fir" onClick={onAdopt} disabled={busy}>
+        <button type="button" className="btn btn-small btn-pri" onClick={onAdopt} disabled={busy}>
           {t("src_adopt_now")}
         </button>
       </div>
@@ -215,25 +209,32 @@ function SuggestionCard({
   );
 }
 
-function HistoryRow({ s }: { s: Suggestion }) {
-  const { lang } = useLang();
+function HistoryRow({ s, onShowSource }: { s: Suggestion; onShowSource?: (slug: string) => void }) {
   const t = useT();
   return (
-    <li className="rule py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+    <li className="rule py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5">
       <span className="min-w-0">
         {s.status === "adopted" && s.source_slug ? (
-          <a href={`#src-${s.source_slug}`} className="link">
+          <a
+            href={`#src-${s.source_slug}`}
+            className="link"
+            onClick={(e) => {
+              if (!onShowSource || !s.source_slug) return;
+              e.preventDefault();
+              onShowSource(s.source_slug);
+            }}
+          >
             {s.name}
           </a>
         ) : (
           s.name
         )}
-        <span className="text-xs text-ink-3 ml-2">
-          {t(HISTORY_STATUS_KEY[s.status] ?? "src_status_rejected")}
-          {s.reason && <> · {s.reason}</>}
-        </span>
       </span>
-      <span className="text-xs text-ink-3 num whitespace-nowrap">{fmtDate(s.resolved_at ?? s.suggested_at, lang)}</span>
+      <span className="mut num text-[13.5px] whitespace-nowrap">{fmtDate(s.resolved_at ?? s.suggested_at, { year: true })}</span>
+      <span className="meta col-span-2">
+        <span>{t(HISTORY_STATUS_KEY[s.status] ?? "src_status_rejected")}</span>
+        {s.reason && <span>{s.reason}</span>}
+      </span>
     </li>
   );
 }
