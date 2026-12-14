@@ -128,7 +128,8 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
             .order_by(func.coalesce(Event.deadline, Event.start_date)).limit(6)
         )
     ).scalars().all()
-    digest = (await session.execute(select(Digest).order_by(desc(Digest.created_at)).limit(1))).scalar_one_or_none()
+    digest = (await session.execute(select(Digest).where(Digest.period_kind.is_(None))
+                                    .order_by(desc(Digest.created_at)).limit(1))).scalar_one_or_none()
     movers = await trends.movers(session)
     from mhs.api.questions import list_questions
 
@@ -371,14 +372,16 @@ async def _digest_full(session: AsyncSession, d: Digest) -> dict:
 
 @router.get("/digests")
 async def list_digests(session: AsyncSession = Depends(get_session)) -> dict:
-    rows = (await session.execute(select(Digest).order_by(desc(Digest.created_at)).limit(60))).scalars().all()
+    rows = (await session.execute(select(Digest).where(Digest.period_kind.is_(None))
+                                  .order_by(desc(Digest.created_at)).limit(60))).scalars().all()
     return {"items": [{"id": str(d.id), "created_at": d.created_at.isoformat(),
                        "lead_de": d.lead_de, "model": d.model} for d in rows]}
 
 
 @router.get("/digests/latest")
 async def latest_digest(session: AsyncSession = Depends(get_session)) -> dict:
-    d = (await session.execute(select(Digest).order_by(desc(Digest.created_at)).limit(1))).scalar_one_or_none()
+    d = (await session.execute(select(Digest).where(Digest.period_kind.is_(None))
+                               .order_by(desc(Digest.created_at)).limit(1))).scalar_one_or_none()
     if d is None:
         raise HTTPException(status_code=404, detail="no digest yet")
     return await _digest_full(session, d)

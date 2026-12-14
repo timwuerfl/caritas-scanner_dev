@@ -24,16 +24,16 @@ def _ids(description: str) -> dict:
 
 
 REPORT_SCHEMA = _obj({
-    "lead_de": _str("3–4 sentences, German: what moved this week for whether an inter-municipal coordination "
+    "lead_de": _str("3–4 sentences, German: what moved during the reporting period for whether an inter-municipal coordination "
                     "structure can be anchored to 2035/2040."),
     "questions": {
         "type": "array",
-        "description": "Only questions with judgements this week.",
+        "description": "Only questions with judgements in the reporting period.",
         "items": _obj({
             "question_id": _str("A question id from the input."),
             "movement": {"type": "string", "enum": list(MOVEMENTS),
                          "description": "Copy the movement given for this question in the input."},
-            "note_de": _str("One or two sentences, German: what this week's evidence shows."),
+            "note_de": _str("One or two sentences, German: what the period's evidence shows."),
             "judgement_ids": _ids("Ids of the judgements (from this question's input list) the note rests on."),
         }),
     },
@@ -62,4 +62,8 @@ REPORT_SCHEMA = _obj({
     "friday_de": _str("The weekly note to the Caritas contact, German: two or three short paragraphs separated by a "
                       "blank line; plain prose, no headings, no lists, no greeting, no signature."),
     "friday_signal_ids": _ids("Every signal id the Friday note draws on; at least one."),
+})
+
+PERIOD_REPORT_SCHEMA = _obj({
+    key: value for key, value in REPORT_SCHEMA["properties"].items() if not key.startswith("friday_")
 })

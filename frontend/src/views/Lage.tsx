@@ -8,8 +8,8 @@ import { SignalRow } from "../components/SignalRow";
 import { Empty, ErrorBox, Loading, Section, TiltBar } from "../components/ui";
 import { layerLabel } from "../domain";
 import { agenda, eventRange, todayKey } from "../events";
-import { fmtDate, parseDay, pick, useT, weekLabel } from "../i18n";
-import { inPeriod, usePeriod } from "../period";
+import { fmtDate, pick, useT } from "../i18n";
+import { usePeriod } from "../period";
 import { LAYERS, type Layer, type Meta, type Overview } from "../types";
 import { useAsync } from "../useAsync";
 import { usePeriodSignals } from "../usePeriodSignals";
@@ -31,8 +31,8 @@ export function Lage({ meta }: { meta: Meta | null }) {
     () => api.signals({ layer, since: period.from, until: period.to, sort: "score", per_page: TOP }),
     [layer, period.from, period.to],
   );
-  const qs = useAsync(api.questions, []);
-  const reports = useAsync(() => api.reports(), []);
+  const qs = useAsync(() => api.questions({ since: period.from, until: period.to }), [period.from, period.to]);
+  const reports = useAsync(() => api.reports({ kind: period.gran, start: period.from }), [period.gran, period.from]);
   const ev = useAsync(() => {
     const r = eventRange(120);
     return api.events(r.from, r.to);
@@ -51,14 +51,13 @@ export function Lage({ meta }: { meta: Meta | null }) {
   if (!ov.data) return <Page><Loading /></Page>;
   const o = ov.data;
 
-  // The newest weekly report written inside the period supplies the lead; otherwise the strongest headlines do.
-  const report = (reports.data ?? []).filter((r) => inPeriod(r.week ?? r.created_at, period)).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const report = (reports.data ?? []).find((r) => r.kind === period.gran && r.period_start === period.from);
   const headlines = (sig.data?.top ?? []).slice(0, 3).map((s) => pick(s, "headline").replace(/[.;]+$/, ""));
   const lead = report ? pick(report, "lead") : headlines.length > 0 ? `${headlines.join("; ")}.` : "";
 
   const all = qs.data ?? [];
   const moved = all
-    .map((q) => ({ q, n: evidenceIn(q, period) }))
+    .map((q) => ({ q, n: q.period_count ?? evidenceIn(q, period) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n || Math.abs(b.q.balance) - Math.abs(a.q.balance));
   const layersActive = sig.data ? LAYERS.filter((l) => sig.data!.counts[l] > 0).length : 0;
@@ -68,7 +67,7 @@ export function Lage({ meta }: { meta: Meta | null }) {
     <Page>
       <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <div className="min-w-0 max-w-[62ch]">
-          <p className="cap mut">{report ? t("lage_lead_report", { label: weekLabel(report.week ? parseDay(report.week) : new Date(report.created_at)).kw }) : t("lage_lead_top", { label: period.label })}</p>
+          <p className="cap mut">{report ? t("lage_lead_report", { label: period.label }) : t("lage_lead_top", { label: period.label })}</p>
           {sig.loading && !sig.data ? (
             <Loading />
           ) : lead ? (

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -45,6 +45,17 @@ def _local_date(dt: datetime) -> date:
 
 def _today() -> date:
     return datetime.now(_tz()).date()
+
+
+def _published_range(since: date | None, until: date | None) -> list:
+    if since and until and since > until:
+        raise HTTPException(status_code=422, detail="Invalid evidence date range")
+    bounds = []
+    if since:
+        bounds.append(Signal.published_at >= datetime.combine(since, time.min, tzinfo=_tz()))
+    if until:
+        bounds.append(Signal.published_at < datetime.combine(until, time.min, tzinfo=_tz()) + timedelta(days=1))
+    return bounds
 
 
 def judgement_out(j: Judgement, s: Signal) -> dict:
@@ -247,7 +258,8 @@ async def _latest(session: AsyncSession) -> dict[str, list[dict]]:
 
 
 @router.get("/questions")
-async def list_questions(session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def list_questions(session: AsyncSession = Depends(get_session),
+                         since: date | None = None, until: date | None = None) -> list[dict]:
     questions = (await session.scalars(
         select(Question).where(Question.archived_at.is_(None)).order_by(Question.sort)
     )).all()
@@ -255,25 +267,34 @@ async def list_questions(session: AsyncSession = Depends(get_session)) -> list[d
         return []
     series = await _series_by_question(session)
     latest = await _latest(session)
+    bounds = _published_range(since, until)
+    counts = dict((await session.execute(
+        select(Judgement.question_id, func.count()).join(Signal, Signal.id == Judgement.signal_id)
+        .where(Judgement.question_id.in_([q.id for q in questions]), *bounds, *_shown())
+        .group_by(Judgement.question_id)
+    )).all()) if bounds else None
     return [
-        {**_question_head(q), **_tilt(series.get(q.id) or _empty_series()), "latest": latest.get(q.id, [])}
+        {**_question_head(q), **_tilt(series.get(q.id) or _empty_series()), "latest": latest.get(q.id, []),
+         "period_count": counts.get(q.id, 0) if counts is not None else None}
         for q in questions
     ]
 
 
 @router.get("/questions/{question_id}")
-async def get_question(question_id: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_question(question_id: str, session: AsyncSession = Depends(get_session),
+                       since: date | None = None, until: date | None = None) -> dict:
     q = await session.get(Question, question_id)
     if q is None:
         raise HTTPException(status_code=404, detail="not found")
     series = (await _series_by_question(session, q.id)).get(q.id) or _empty_series()
+    bounds = _published_range(since, until)
     rows = (await session.execute(
         select(Judgement, Signal)
         .join(Signal, Signal.id == Judgement.signal_id)
-        .where(Judgement.question_id == q.id, *_shown())
+        .where(Judgement.question_id == q.id, *bounds, *_shown())
         .options(*_with_signal())
         .order_by(*_NEWEST_FIRST)
-        .limit(EVIDENCE_MAX)
+        .limit(None if bounds else EVIDENCE_MAX)
     )).all()
     evidence = [judgement_out(j, s) for j, s in rows]
     return {

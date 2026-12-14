@@ -12,6 +12,8 @@ def mock_report(inputs: dict) -> dict:
     questions: list[dict] = inputs["questions"]
     events: list[dict] = inputs["events"]
     top = signals[:3]
+    period = inputs.get("period")
+    span = ("in diesem Monat" if period["kind"] == "month" else "in diesem Quartal") if period else "diese Woche"
 
     by_layer: dict[str, list[dict]] = {}
     for s in signals:
@@ -20,7 +22,7 @@ def mock_report(inputs: dict) -> dict:
     evidenced = [q for q in questions if q["judgements"]]
     q_out = [
         {"question_id": q["id"], "movement": q["movement"],
-         "note_de": f"[mock] Belege dieser Woche zu: {q['title_de']}",
+         "note_de": f"[mock] Belege {span} zu: {q['title_de']}",
          "judgement_ids": [j["id"] for j in q["judgements"]]}
         for q in evidenced
     ]
@@ -33,7 +35,7 @@ def mock_report(inputs: dict) -> dict:
         second_de = "Für die Frage der Sozialraumlotsen gab es diese Woche keine neuen Belege zu den Beobachtungsfragen."
 
     return {
-        "lead_de": f"[mock] Diese Woche oben: {_headlines(top)}. "
+        "lead_de": f"[mock] Wichtigste Signale {span}: {_headlines(top)}. "
                    "OPENROUTER_API_KEY setzen für einen analytisch verfassten Lagebericht.",
         "questions": q_out,
         "sections": [

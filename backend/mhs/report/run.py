@@ -18,9 +18,10 @@ from mhs import vocab
 from mhs.analyse import trends
 from mhs.calendar import overlaps
 from mhs.config import settings
-from mhs.db.models import Cycle, Digest, Edge, Entity, Event, Judgement, Question, Signal, Source
+from mhs.db.models import Cycle, Digest, Edge, Entity, Event, Judgement, Question, Signal, SignalTopic, Source
 from mhs.report.mock import mock_report
-from mhs.report.schema import REPORT_SCHEMA
+from mhs.report.period import ReportPeriod
+from mhs.report.schema import PERIOD_REPORT_SCHEMA, REPORT_SCHEMA
 from mhs.report.validate import ReportProvenanceError, input_numbers, validate_report
 
 log = logging.getLogger(__name__)
@@ -91,6 +92,18 @@ Provenance (checked by code; a violation rejects the report):
   input (2026-10-31 may be written as 31. Oktober). Name only organisations, bodies,
   places, programmes and offices that appear in the input, and never a private individual."""
 
+PERIOD_SYSTEM = f"""You write a standalone German monthly or quarterly Lagebericht for the horizon
+scanner on social provision in Landkreis Miesbach, for Caritas-Zentrum Miesbach and the foresight team.
+The project asks whether the inter-municipal Sozialraumlotsen can be anchored through 2035 and 2040.
+Use only the supplied signals, evidence, activity and calendar for the report. Cover the whole observed
+date range, including the earlier part. State if the period is incomplete or the evidence thin.
+For a month, identify the main developments and what changed within it. For a quarter, compare how
+developments evolved across its months and distinguish recurring patterns from individual events.
+Activity counts measure coverage, not the underlying prevalence of social needs.
+Write a lead, changes for questions with cited evidence, signal selections per layer
+({", ".join(vocab.LAYERS)}), supported cross-layer chains and a watch list of upcoming events if relevant.
+Use the supplied question movements. Cite only supplied ids. Do not invent figures, dates or facts."""
+
 
 def _iso_monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
@@ -136,17 +149,28 @@ async def _question_movements(session: AsyncSession, today: date) -> dict[str, s
     }
 
 
-async def _signals(session: AsyncSession, since: datetime, until: datetime) -> list[dict]:
-    rows = (
-        await session.execute(
-            select(Signal, Source)
-            .join(Source, Source.id == Signal.source_id)
-            .options(selectinload(Signal.topics))
-            .where(Signal.is_founder.is_(True), Signal.created_at > since, Signal.created_at <= until)
-            .order_by(desc(Signal.score), desc(Signal.published_at))
-            .limit(MAX_SIGNALS)
+def _signal_window(since: datetime, until: datetime, calendar: bool) -> tuple:
+    date_filter = Signal.published_at >= since if calendar else Signal.created_at > since
+    end = Signal.published_at if calendar else Signal.created_at
+    return Signal.is_founder.is_(True), date_filter, end <= until
+
+
+async def _signals(session: AsyncSession, since: datetime, until: datetime, *, calendar: bool = False) -> list[dict]:
+    ranking = (desc(Signal.score), desc(Signal.published_at), Signal.id)
+    stmt = select(Signal, Source).join(Source, Source.id == Signal.source_id).options(selectinload(Signal.topics))
+    stmt = stmt.where(*_signal_window(since, until, calendar))
+    if calendar:
+        # Sample across weeks so a busy week cannot crowd out earlier developments.
+        rank = func.row_number().over(
+            partition_by=func.date_trunc("week", func.timezone(settings.report_timezone, Signal.published_at)),
+            order_by=ranking,
         )
-    ).all()
+        stmt = stmt.order_by(rank, *ranking).limit(2 * MAX_SIGNALS)
+    else:
+        stmt = stmt.order_by(*ranking).limit(MAX_SIGNALS)
+    rows = (await session.execute(stmt)).all()
+    if calendar:
+        rows = sorted(rows, key=lambda row: row[0].score, reverse=True)
     return [
         {
             "id": str(s.id),
@@ -163,26 +187,41 @@ async def _signals(session: AsyncSession, since: datetime, until: datetime) -> l
     ]
 
 
-async def _questions(session: AsyncSession, since: datetime, until: datetime, movements: dict[str, str]) -> list[dict]:
+async def _questions(session: AsyncSession, since: datetime, until: datetime, movements: dict[str, str],
+                     *, calendar: bool = False) -> list[dict]:
     questions = (await session.scalars(
         select(Question).where(Question.archived_at.is_(None)).order_by(Question.sort)
     )).all()
+    date_filter = ((Signal.published_at >= since, Signal.published_at <= until) if calendar
+                   else (Judgement.created_at > since, Judgement.created_at <= until))
     rows = (
         await session.execute(
             select(Judgement, Signal.headline_de)
             .join(Signal, Signal.id == Judgement.signal_id)
             .where(Judgement.question_id.in_([q.id for q in questions]),
-                   Judgement.created_at > since, Judgement.created_at <= until, *_shown())
+                   *date_filter, *_shown())
             .order_by(Judgement.question_id, desc(Judgement.weight), desc(Judgement.created_at))
         )
     ).all()
     per_q: dict[str, list[dict]] = {}
+    seen: set[tuple[str, object]] = set()
+    weights: dict[str, dict[str, int]] = {}
     for j, headline in rows:
+        key = (j.question_id, j.signal_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        if calendar:
+            tally = weights.setdefault(j.question_id, {"for": 0, "against": 0})
+            tally[j.direction] += j.weight
         bucket = per_q.setdefault(j.question_id, [])
-        if len(bucket) >= MAX_JUDGEMENTS_PER_QUESTION or any(b["signal_id"] == str(j.signal_id) for b in bucket):
+        if len(bucket) >= (2 if calendar else 1) * MAX_JUDGEMENTS_PER_QUESTION:
             continue
         bucket.append({"id": str(j.id), "signal_id": str(j.signal_id), "direction": j.direction,
                        "strength": j.strength, "quote": j.quote, "headline_de": headline})
+    for qid, weight in weights.items():
+        pro, contra = weight["for"], weight["against"]
+        movements[qid] = "mixed" if pro and contra and abs(pro - contra) <= 1 else ("for" if pro > contra else "against")
     return [
         {"id": q.id, "title_de": q.title_de,
          "for_label_de": q.for_label_de, "against_label_de": q.against_label_de,
@@ -251,7 +290,9 @@ async def _live(inputs: dict, errors: list[str] | None) -> tuple[dict, str]:
     if errors:
         user += ("\n\nYour previous attempt was rejected by the provenance check:\n- " + "\n- ".join(errors)
                  + "\nReturn a corrected report citing only ids, figures and names from the input above.")
-    kw = {"system": SYSTEM, "user": user, "schema": REPORT_SCHEMA, "max_tokens": 16000}
+    calendar = "period" in inputs
+    kw = {"system": PERIOD_SYSTEM if calendar else SYSTEM, "user": user,
+          "schema": PERIOD_REPORT_SCHEMA if calendar else REPORT_SCHEMA, "max_tokens": 16000}
     try:
         return await llm.complete_json(model=settings.digest_model, **kw), settings.digest_model
     except llm.LLMEmptyCompletion as exc:
@@ -271,31 +312,47 @@ def _window(today: date | None) -> tuple[date, datetime, datetime]:
     return today, until - timedelta(days=7), until
 
 
-async def founders_in_window(session: AsyncSession, *, today: date | None = None) -> int:
-    _, since, until = _window(today)
+async def founders_in_window(session: AsyncSession, *, today: date | None = None,
+                             period: ReportPeriod | None = None) -> int:
+    _, since, until = (period.through, period.since, period.until) if period else _window(today)
     return int((await session.execute(
-        select(func.count(Signal.id)).where(Signal.is_founder.is_(True), Signal.created_at > since,
-                                            Signal.created_at <= until))).scalar_one())
+        select(func.count(Signal.id)).where(*_signal_window(since, until, period is not None)))).scalar_one())
 
 
-async def write_report(session: AsyncSession, *, today: date | None = None) -> Digest | None:
-    today, since, until = _window(today)
-    signals = await _signals(session, since, until)
+async def _period_activity(session: AsyncSession, since: datetime, until: datetime) -> list[dict]:
+    month = func.date_trunc("month", func.timezone(settings.report_timezone, Signal.published_at))
+    rows = (await session.execute(
+        select(month, SignalTopic.topic_code, func.count()).join(SignalTopic, SignalTopic.signal_id == Signal.id)
+        .where(*_signal_window(since, until, True)).group_by(month, SignalTopic.topic_code)
+        .order_by(month, desc(func.count()), SignalTopic.topic_code)
+    )).all()
+    return [{"month": day.date().isoformat(), "topic": topic, "count": n} for day, topic, n in rows]
+
+
+async def write_report(session: AsyncSession, *, today: date | None = None, period: ReportPeriod | None = None) -> Digest | None:
+    today, since, until = (period.through, period.since, period.until) if period else _window(today)
+    calendar = period is not None and period.kind != "w"
+    signals = await _signals(session, since, until, calendar=period is not None)
     if not signals:
         log.info("report: no founding signals between %s and %s — no report", since, until)
         return None
 
-    movements = await _question_movements(session, today)
+    movements = {} if calendar else await _question_movements(session, today)
     inputs = {
-        "week": {"today": today.isoformat(), "monday": _iso_monday(today).isoformat(),
-                 "iso_week": today.isocalendar().week, "horizon_end": (today + timedelta(days=HORIZON_DAYS)).isoformat()},
         "signals": signals,
-        "questions": await _questions(session, since, until, movements),
+        "questions": await _questions(session, since, until, movements, calendar=period is not None),
         "events": await _events(session, today),
         "edges": await _edges(session, since, until),
-        "movers": [m.__dict__ for m in (await trends.movers(session, today=today))[:MAX_MOVERS]],
         "source_health": await _source_health(session),
     }
+    if calendar:
+        inputs["period"] = {"kind": "month" if period.kind == "m" else "quarter", "start": _iso(period.start),
+                            "end": _iso(period.end), "through": _iso(today), "complete": until.time() == time.max}
+        inputs["activity_by_month"] = await _period_activity(session, since, until)
+    else:
+        inputs["week"] = {"today": today.isoformat(), "monday": _iso_monday(today).isoformat(),
+                          "iso_week": today.isocalendar().week, "horizon_end": (today + timedelta(days=HORIZON_DAYS)).isoformat()}
+        inputs["movers"] = [m.__dict__ for m in (await trends.movers(session, today=today))[:MAX_MOVERS]]
     ids = {
         # A judgement's signal is in the input even when it is not among this week's founders.
         "signal_ids": {s["id"] for s in signals}
@@ -315,7 +372,7 @@ async def write_report(session: AsyncSession, *, today: date | None = None) -> D
                 raw, model = await _live(inputs, errors)
             else:
                 raw, model = mock_report(inputs), "mock"
-            payload = validate_report(raw, **ids, numbers=numbers)
+            payload = validate_report(raw, **ids, numbers=numbers, require_friday=not calendar)
             break
         except ReportProvenanceError as exc:
             errors = exc.problems
@@ -330,9 +387,12 @@ async def write_report(session: AsyncSession, *, today: date | None = None) -> D
     for q in payload["questions"]:
         q["movement"] = movements.get(q["question_id"], "quiet")
 
-    digest = Digest(week=_iso_monday(today), lead_de=payload["lead_de"],
-                    friday_de=payload["friday_de"], payload=payload, model=model)
+    digest = Digest(week=None if calendar else _iso_monday(today), lead_de=payload["lead_de"],
+                    friday_de=None if calendar else payload["friday_de"], payload=payload, model=model,
+                    period_kind=period.kind if calendar else None, period_start=period.start if calendar else None,
+                    period_end=period.end if calendar else None, period_through=today if calendar else None)
     session.add(digest)
     await session.commit()
-    log.info("report written for week %s by %s (%d signals)", digest.week, model, len(signals))
+    log.info("report written for %s starting %s by %s (%d signals)",
+             digest.period_kind or "w", digest.period_start or digest.week, model, len(signals))
     return digest

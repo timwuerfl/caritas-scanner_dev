@@ -100,8 +100,8 @@ export const api = {
   entities: (kind?: string) => get<{ items: EntityBrief[] }>("/api/entities", { kind }),
   entity: (slug: string) => get<EntityDetail>(`/api/entities/${encodeURIComponent(slug)}`),
   events: (from?: string, to?: string) => get<{ from: string; to: string; items: EventOut[] }>("/api/events", { from, to }),
-  questions: () => get<QuestionOut[] | { items: QuestionOut[] }>("/api/questions").then(unwrapList),
-  question: (id: string) => get<QuestionDetail>(`/api/questions/${encodeURIComponent(id)}`),
+  questions: (params?: Params) => get<QuestionOut[] | { items: QuestionOut[] }>("/api/questions", params).then(unwrapList),
+  question: (id: string, params?: Params) => get<QuestionDetail>(`/api/questions/${encodeURIComponent(id)}`, params),
   questionCatalogue: () => get<QuestionCatalogueEntry[]>("/api/questions/catalogue"),
   reviewQuestion: (draft: QuestionReviewDraft) => post<QuestionReviewResult>("/api/questions/review", draft),
   createQuestion: (fields: QuestionFields) => post<{ id: string }>("/api/questions", fields).then(questionChanged),
@@ -110,9 +110,10 @@ export const api = {
   setQuestionStatus: (id: string, revision: number, archived: boolean) =>
     put<{ id: string }>(`/api/questions/${encodeURIComponent(id)}/status`, { revision, archived }).then(questionChanged),
   network: () => get<Network>("/api/network"),
-  reports: () => get<ReportBrief[] | { items: ReportBrief[] }>("/api/reports").then(unwrapList),
+  reports: (params?: Params) => get<ReportBrief[] | { items: ReportBrief[] }>("/api/reports", params).then(unwrapList),
   report: (id: string | "latest") => get<ReportFull>(id === "latest" ? "/api/reports/latest" : `/api/reports/${encodeURIComponent(id)}`),
-  runReport: () => post<{ ok: boolean; id?: string | null; reason?: string }>("/api/report/run"),
+  runReport: (kind: ReportBrief["kind"], start: string) =>
+    post<{ ok: boolean; id?: string | null; reason?: string }>("/api/report/run", { kind, start }),
   trends: (weeks = 12) => get<{ weeks: number; cells: TrendCell[]; movers: Mover[] }>("/api/trends", { weeks }),
   sources: () => get<{ items: SourceOut[] }>("/api/sources"),
   cycles: () => get<{ items: CycleOut[] }>("/api/cycles"),

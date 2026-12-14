@@ -172,6 +172,7 @@ export interface QuestionCatalogueEntry extends QuestionVersion {
 }
 
 export interface QuestionOut extends QuestionVersion {
+  period_count?: number | null;
   balance: number;
   movement: Movement;
   series: WeekPoint[];
@@ -260,6 +261,11 @@ export interface Network {
 export interface ReportBrief {
   id: string;
   week: string | null;
+  kind: "w" | "m" | "q";
+  period_start: string | null;
+  period_end: string | null;
+  period_through: string | null;
+  partial: boolean;
   created_at: string;
   model: string;
   lead_de: string;

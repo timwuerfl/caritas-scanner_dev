@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { GRANS, usePeriod } from "../period";
+import { PeriodPicker } from "./PeriodPicker";
 
 const GRAN_KEY = { w: "gran_w", m: "gran_m", q: "gran_q" } as const;
 
@@ -29,7 +30,7 @@ export function PeriodControl() {
         <button type="button" className="hit icon-btn" aria-label={t("period_older")} title={t("period_older")} onClick={() => step(1)} disabled={!canOlder}>
           <Arrow left />
         </button>
-        <span className="num min-w-[168px] text-center text-[13.5px] font-bold whitespace-nowrap">{period.range}</span>
+        <PeriodPicker />
         <button type="button" className="hit icon-btn" aria-label={t("period_newer")} title={t("period_newer")} onClick={() => step(-1)} disabled={!canNewer}>
           <Arrow />
         </button>

@@ -67,6 +67,10 @@ flowchart LR
 - **Weekly Lagebericht**, Thursdays 18:00 Europe/Berlin: a lead, movement per question,
   sections per layer, cross-layer chains, a watch list, and the *Freitagsnotiz* — two or three
   plain paragraphs for the team's weekly update to Caritas.
+- **Monthly and quarterly Lageberichte.** Select the calendar period under **Lagebericht**
+  to open or generate its own report. The scheduler checks for the previous month's
+  final report at 08:00 Berlin time, and for the previous quarter during the first month
+  of a quarter. Reports for the running period are marked as interim.
 - **Self-updating sources.** Every Monday a web-searching model proposes new sources aimed at
   the coverage gaps. Each candidate is verified live; it is adopted after seven days unless
   someone declines it. Declines are permanent.

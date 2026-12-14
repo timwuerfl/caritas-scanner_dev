@@ -6,7 +6,7 @@ import { CitedSignalLine, CopyButton, ErrorBox, Loading, MovementText, Quote, Se
 import { layerLabel } from "../domain";
 import { eventDate, eventKind, eventName } from "../events";
 import { fmtDate, fmtLongDate, parseDay, pick, useT, weekLabel } from "../i18n";
-import { inPeriod, usePeriod } from "../period";
+import { usePeriod } from "../period";
 import { type EventOut, type JudgementOut, type Layer, type Meta, type ReportBrief, type ReportFull, type ReportPayload } from "../types";
 import { useAsync } from "../useAsync";
 import { qNo, useQuestionsMap } from "../useQuestions";
@@ -29,12 +29,19 @@ function reportWeek(r: { week: string | null; created_at: string }) {
   return weekLabel(r.week ? parseDay(r.week) : new Date(r.created_at));
 }
 
+function reportLabel(r: ReportBrief) {
+  if (!r.period_start || r.kind === "w") return reportWeek(r).kw;
+  const start = parseDay(r.period_start);
+  return r.kind === "m" ? start.toLocaleDateString("de-DE", { month: "long", year: "numeric" })
+    : `${Math.floor(start.getMonth() / 3) + 1}. Quartal ${start.getFullYear()}`;
+}
+
 export function Lagebericht({ meta }: { meta: Meta | null }) {
   const { id } = useParams();
   const t = useT();
   const nav = useNavigate();
   const { period } = usePeriod();
-  const archive = useAsync(() => api.reports(), []);
+  const archive = useAsync(() => api.reports({ kind: period.gran, start: period.from }), [period.gran, period.from]);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -44,11 +51,11 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
   useEffect(() => {
     if (seen.current === periodKey) return;
     seen.current = periodKey;
+    setNotice(null);
     if (id) nav("/lagebericht", { replace: true });
   }, [periodKey, id, nav]);
 
-  const all = archive.data ?? [];
-  const inRange = all.filter((r) => inPeriod(r.week ?? r.created_at, period));
+  const inRange = (archive.data ?? []).filter((r) => r.kind === period.gran && r.period_start === period.from);
   const chosen = id ?? inRange[0]?.id ?? null;
   const rep = useAsync(() => (chosen ? api.report(chosen) : Promise.resolve(null)), [chosen]);
 
@@ -56,13 +63,14 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
     setRunning(true);
     setNotice(null);
     try {
-      const r = await api.runReport();
+      const r = await api.runReport(period.gran, period.from);
+      if (seen.current !== periodKey) return;
       if (r.ok && r.id) {
         archive.reload();
         nav(`/lagebericht/${r.id}`);
-      } else setNotice(r.reason || t("rep_no_signals"));
+      } else setNotice(t(r.reason === "no_signals" ? "rep_no_signals" : "rep_failed"));
     } catch (e) {
-      setNotice((e as Error).message);
+      if (seen.current === periodKey) setNotice((e as Error).message);
     } finally {
       setRunning(false);
     }
@@ -78,7 +86,7 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
           <p className="cap mut px-3 pb-2">{t("rep_in_period")}</p>
           {archive.error && !archiveMissing ? (
             <ErrorBox error={archive.error} retry={archive.reload} />
-          ) : !archive.data && !archiveMissing ? (
+          ) : archive.loading || (!archive.data && !archiveMissing) ? (
             <Loading />
           ) : inRange.length === 0 ? (
             <p className="mut px-3 py-2">{t("rep_none_period")}</p>
@@ -91,7 +99,7 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
           )}
           <div className="px-3 mt-6">
             <button type="button" className="btn btn-small" onClick={() => void run()} disabled={running}>
-              {t("rep_run")}
+              {t(period.gran === "m" ? "rep_run_month" : period.gran === "q" ? "rep_run_quarter" : "rep_run")}
             </button>
             {running && <p className="mut text-[13.5px] mt-2">{t("rep_running")}</p>}
             {notice && <p className="text-[13.5px] mt-2 max-w-[40ch]">{notice}</p>}
@@ -100,22 +108,15 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
 
         <div className="flex-[999_1_520px] min-w-0">
           {!chosen ? (
-            archive.data || archiveMissing ? (
+            !archive.loading && (archive.data || archiveMissing) ? (
               <div className="sheet">
-                <p className="max-w-[62ch]">{all.length === 0 ? t("rep_none") : t("rep_none_period")}</p>
-                {all.length > 0 && (
-                  <p className="mt-3">
-                    <Link to={`/lagebericht/${all[0].id}`} className="link font-bold">
-                      {t("rep_latest", { range: reportWeek(all[0]).range })}
-                    </Link>
-                  </p>
-                )}
+                <p className="max-w-[62ch]">{t("rep_none_period")}</p>
               </div>
             ) : null
           ) : rep.error ? (
             isNotFound(rep.error) ? (
               <div className="sheet">
-                <p>{t("rep_none")}</p>
+                <p>{t("rep_none_period")}</p>
               </div>
             ) : (
               <ErrorBox error={rep.error} retry={rep.reload} />
@@ -123,7 +124,7 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
           ) : !rep.data || rep.data.id !== chosen ? (
             <Loading />
           ) : (
-            <Report r={rep.data} meta={meta} />
+            <Report key={rep.data.id} r={rep.data} meta={meta} />
           )}
         </div>
       </div>
@@ -132,14 +133,15 @@ export function Lagebericht({ meta }: { meta: Meta | null }) {
 }
 
 function ArchiveLink({ a, current }: { a: ReportBrief; current: boolean }) {
-  const wk = reportWeek(a);
+  const t = useT();
   return (
     <li>
       <Link to={`/lagebericht/${a.id}`} className="hit block px-3 py-2.5" aria-current={current ? "page" : undefined}>
         <span className="flex items-baseline justify-between gap-3">
-          <span className={current ? "font-bold" : ""}>{wk.kw}</span>
+          <span className={current ? "font-bold" : ""}>{reportLabel(a)}</span>
           <span className="num mut text-[13.5px]">{fmtDate(a.created_at, { year: true })}</span>
         </span>
+        {a.partial && <span className="block mut text-sm">{t("rep_partial", { day: fmtDate(a.period_through) })}</span>}
         <span className="block mut text-[13.5px] leading-[20px] line-clamp-2 mt-0.5">{pick(a, "lead")}</span>
       </Link>
     </li>
@@ -152,7 +154,6 @@ function Report({ r, meta }: { r: ReportFull; meta: Meta | null }) {
   const signals = r.signals ?? {};
   const events = r.events ?? {};
   const judgements = r.judgements ?? {};
-  const wk = reportWeek(r);
   const [layer, setLayer] = useState<Layer | "">("");
   const friday = p.friday_de;
   const basis = p.friday_signal_ids.filter((sid) => signals[sid]);
@@ -166,8 +167,12 @@ function Report({ r, meta }: { r: ReportFull; meta: Meta | null }) {
       <p className="meta">
         <span>{fmtLongDate(r.created_at)}</span>
         <span>{nSignals === 1 ? t("n_signals_1") : t("n_signals", { n: nSignals })}</span>
+        {r.partial && <span>{t("rep_partial", { day: fmtDate(r.period_through) })}</span>}
       </p>
-      <h2 className="text-[26px] leading-[34px] font-light mt-1.5 max-w-[30em]">{t("rep_for_week", { range: wk.range })}</h2>
+      <h2 className="text-[26px] leading-[34px] font-light mt-1.5 max-w-[30em]">
+        {r.kind === "w" ? t("rep_for_week", { range: reportWeek(r).range }) :
+          t(r.kind === "m" ? "rep_for_month" : "rep_for_quarter", { label: reportLabel(r) })}
+      </h2>
 
       <Block title={t("rep_core")}>
         <p className="text-[19px] leading-[29px] max-w-[66ch]">{pick(p, "lead")}</p>

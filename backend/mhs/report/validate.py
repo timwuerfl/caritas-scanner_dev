@@ -130,7 +130,10 @@ def validate_report(
     judgement_ids: set[str],
     question_ids: set[str],
     numbers: set[str] | None = None,
+    require_friday: bool = True,
 ) -> dict:
+    if not require_friday and isinstance(raw, dict):
+        raw = {**raw, "friday_de": "", "friday_signal_ids": []}
     try:
         parsed = ReportPayload.model_validate(raw)
     except ValidationError as exc:
@@ -173,12 +176,13 @@ def validate_report(
         if not w.why_de.strip():
             problems.append(f"watch {w.event_id} has no reason")
 
-    if not parsed.friday_signal_ids:
-        problems.append("friday_signal_ids is empty; the Friday note must rest on at least one signal")
-    for sid in parsed.friday_signal_ids:
-        if sid not in signal_ids:
-            problems.append(f"friday_signal_ids cites unknown signal {sid!r}")
-    problems += _friday_problems("friday_de", parsed.friday_de, numbers)
+    if require_friday:
+        if not parsed.friday_signal_ids:
+            problems.append("friday_signal_ids is empty; the Friday note must rest on at least one signal")
+        for sid in parsed.friday_signal_ids:
+            if sid not in signal_ids:
+                problems.append(f"friday_signal_ids cites unknown signal {sid!r}")
+        problems += _friday_problems("friday_de", parsed.friday_de, numbers)
 
     if problems:
         raise ReportProvenanceError(problems)

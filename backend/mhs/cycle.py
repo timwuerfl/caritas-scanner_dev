@@ -7,7 +7,8 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import func, select, text, update
@@ -20,6 +21,7 @@ from mhs.config import settings
 from mhs.db.models import Cycle, Digest, Signal, Story
 from mhs.network.resolve import resolve_candidates
 from mhs.questions.judge import judge_pending
+from mhs.report.period import ReportPeriod, report_period
 from mhs.report.run import write_report
 from mhs.suggest.adopt import adopt_due
 from mhs.extract.run import extract_pending
@@ -167,7 +169,8 @@ async def _run_cycle(session_factory: async_sessionmaker[AsyncSession], http: ht
         return cycle
 
 
-async def run_report(session_factory: async_sessionmaker[AsyncSession]) -> Digest | None:
+async def run_report(session_factory: async_sessionmaker[AsyncSession], *,
+                     period: ReportPeriod | None = None) -> Digest | None:
     """The weekly Lagebericht (Thursday evening, ready for the Friday note); None, writing
     nothing, while another process is writing one."""
     async with exclusive(session_factory, REPORT_LOCK) as mine:
@@ -175,4 +178,21 @@ async def run_report(session_factory: async_sessionmaker[AsyncSession]) -> Diges
             log.warning("report skipped: another report is being written")
             return None
         async with session_factory() as session:
+            if period:
+                # Automatic reports need one final version even if a draft was written earlier.
+                finalized = await session.scalar(select(Digest).where(
+                    Digest.period_kind == period.kind, Digest.period_start == period.start,
+                    Digest.created_at > period.until,
+                ).limit(1))
+                if finalized is not None:
+                    return finalized
+                return await write_report(session, period=period)
             return await write_report(session)
+
+
+async def run_closed_reports(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    today = datetime.now(ZoneInfo(settings.report_timezone)).date()
+    previous = today.replace(day=1) - timedelta(days=1)
+    await run_report(session_factory, period=report_period("m", previous.replace(day=1)))
+    if previous.month % 3 == 0:
+        await run_report(session_factory, period=report_period("q", previous.replace(month=previous.month - 2, day=1)))

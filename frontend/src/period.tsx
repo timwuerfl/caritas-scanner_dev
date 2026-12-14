@@ -21,7 +21,7 @@ export interface Period {
 }
 
 /** How far back each grain steps: a year of weeks, two years of months, three of quarters. */
-const MAX_OFFSET: Record<Gran, number> = { w: 52, m: 24, q: 12 };
+export const MAX_OFFSET: Record<Gran, number> = { w: 52, m: 24, q: 12 };
 
 const LOCALE = "de-DE";
 
@@ -63,6 +63,7 @@ export function inPeriod(iso: string | null | undefined, p: Period): boolean {
 interface PeriodState {
   period: Period;
   setGran: (g: Gran) => void;
+  selectOffset: (offset: number) => void;
   /** +1 is one step into the past, -1 one step towards today. */
   step: (by: 1 | -1) => void;
   canOlder: boolean;
@@ -101,6 +102,7 @@ export function PeriodProvider({ children }: { children: ReactNode }) {
     return {
       period: makePeriod(sel.gran, sel.offset),
       setGran: (gran) => store({ gran, offset: 0 }),
+      selectOffset: (offset) => store({ gran: sel.gran, offset: Math.max(0, Math.min(MAX_OFFSET[sel.gran], offset)) }),
       step: (by) => store({ gran: sel.gran, offset: Math.max(0, Math.min(MAX_OFFSET[sel.gran], sel.offset + by)) }),
       canOlder: sel.offset < MAX_OFFSET[sel.gran],
       canNewer: sel.offset > 0,

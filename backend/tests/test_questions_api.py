@@ -265,6 +265,16 @@ async def test_detail_carries_the_evidence_descriptions_and_every_judgement(clie
     assert r3.json()["evidence"][0]["signal"]["url"] is None  # a signal without a feed item
 
 
+async def test_question_evidence_and_sidebar_counts_use_the_selected_dates(client, seeded):
+    await _login(client)
+    published = seeded["signals"][2].published_at.date().isoformat()
+    bounds = {"since": published, "until": published}
+    questions = (await client.get("/api/questions", params=bounds)).json()
+    assert next(q for q in questions if q["id"] == "q02")["period_count"] == 1
+    detail = (await client.get("/api/questions/q02", params=bounds)).json()
+    assert [j["quote"] for j in detail["evidence"]] == ["Kreisumlage steigt (2)"]
+
+
 async def test_live_mode_omits_mock_judgements(client, db_session, monkeypatch):
     # Review fix 1: once a key is set, keyword-mock judgements left from before must not move
     # balances or appear as evidence beside the live judge's readings.

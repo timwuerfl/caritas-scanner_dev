@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import desc, select
+from pydantic import BaseModel
+from sqlalchemy import desc, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from mhs.api.auth import require_session
 from mhs.api.serializers import event_out
+from mhs.config import settings
+from mhs.cycle import REPORT_LOCK
 from mhs.db.engine import get_session
 from mhs.db.models import Digest, Event, Judgement, Signal
+from mhs.report.period import ReportKind, report_period
 
 log = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(require_session)])
@@ -54,6 +60,9 @@ def _judgement_out(j: Judgement, signal: Signal | None) -> dict:
 
 def _brief(d: Digest) -> dict:
     return {"id": str(d.id), "week": d.week.isoformat() if d.week else None, "created_at": d.created_at.isoformat(),
+            "kind": d.period_kind or "w", "period_start": d.period_start or d.week, "period_end": d.period_end,
+            "period_through": d.period_through, "partial": bool(
+                d.period_end and d.created_at.astimezone(ZoneInfo(settings.report_timezone)).date() <= d.period_end),
             "model": d.model, "lead_de": d.lead_de}
 
 
@@ -117,14 +126,17 @@ async def _full(session: AsyncSession, d: Digest) -> dict:
     }
 
 
-def _reports():
-    # Rows without a week are the template's daily digests, not Lageberichte.
-    return select(Digest).where(Digest.week.is_not(None)).order_by(desc(Digest.created_at))
+def _reports(kind: ReportKind = "w", start: date | None = None):
+    dates = Digest.week if kind == "w" else Digest.period_start
+    condition = Digest.week.is_not(None) if kind == "w" else Digest.period_kind == kind
+    query = select(Digest).where(condition).order_by(desc(dates), desc(Digest.created_at))
+    return query.where(dates == start) if start else query
 
 
 @router.get("/reports")
-async def list_reports(session: AsyncSession = Depends(get_session)) -> dict:
-    rows = (await session.execute(_reports().limit(60))).scalars().all()
+async def list_reports(session: AsyncSession = Depends(get_session), kind: ReportKind = "w",
+                       start: date | None = None) -> dict:
+    rows = (await session.execute(_reports(kind, start).limit(60))).scalars().all()
     return {"items": [_brief(d) for d in rows]}
 
 
@@ -139,20 +151,31 @@ async def latest_report(session: AsyncSession = Depends(get_session)) -> dict:
 @router.get("/reports/{report_id}")
 async def get_report(report_id: str, session: AsyncSession = Depends(get_session)) -> dict:
     d = await session.get(Digest, _uuid(report_id))
-    if d is None or d.week is None:
+    if d is None or (d.week is None and d.period_kind is None):
         raise HTTPException(status_code=404, detail="not found")
     return await _full(session, d)
 
 
+class ReportRequest(BaseModel):
+    kind: ReportKind
+    start: date
+
+
 @router.post("/report/run")
-async def run_report(session: AsyncSession = Depends(get_session)) -> dict:
+async def run_report(body: ReportRequest | None = None, session: AsyncSession = Depends(get_session)) -> dict:
     from mhs.report.run import founders_in_window, write_report
 
+    try:
+        period = report_period(body.kind, body.start) if body else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if _run_lock.locked():
         raise HTTPException(status_code=409, detail="a report is already being written")
     async with _run_lock:
-        d = await write_report(session)
+        if not await session.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": REPORT_LOCK}):
+            raise HTTPException(status_code=409, detail="a report is already being written")
+        d = await write_report(session, period=period)
         if d is not None:
             return {"ok": True, "id": str(d.id)}
-        reason = "failed" if await founders_in_window(session) else "no_signals"
+        reason = "failed" if await founders_in_window(session, period=period) else "no_signals"
         return {"ok": False, "id": None, "reason": reason}

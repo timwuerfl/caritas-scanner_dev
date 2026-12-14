@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
         from mhs.cycle import run_cycle
         from mhs.db.engine import session_factory
 
-        from mhs.cycle import run_report
+        from mhs.cycle import run_closed_reports, run_report
         from mhs.suggest.run import suggest_cycle
 
         scheduler = AsyncIOScheduler(timezone="UTC")
@@ -39,6 +39,9 @@ async def lifespan(app: FastAPI):
         scheduler.add_job(run_report, CronTrigger(day_of_week=settings.report_weekday, hour=settings.report_hour_local,
                                                   minute=0, timezone=settings.report_timezone),
                           args=[session_factory()], id="weekly-report", coalesce=True, max_instances=1, misfire_grace_time=3600)
+        scheduler.add_job(run_closed_reports, CronTrigger(hour=8, minute=0, timezone=settings.report_timezone),
+                          args=[session_factory()], id="closed-period-reports", coalesce=True, max_instances=1,
+                          misfire_grace_time=3600)
         scheduler.add_job(suggest_cycle, CronTrigger(day_of_week=settings.suggest_weekday, hour=settings.suggest_hour_local,
                                                      minute=0, timezone=settings.report_timezone),
                           args=[session_factory()], id="weekly-suggestions", coalesce=True, max_instances=1, misfire_grace_time=3600)

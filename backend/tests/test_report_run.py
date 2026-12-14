@@ -19,6 +19,7 @@ from mhs.config import settings
 from mhs.db.engine import get_session
 from mhs.db.models import Cycle, Digest, Edge, Entity, Event, FeedItem, Judgement, Question, Signal, Source
 from mhs.report import run as report_run
+from mhs.report.period import report_period
 from mhs.report.run import write_report
 from mhs.report.schema import REPORT_SCHEMA
 from mhs.report.validate import friday_paragraphs
@@ -351,7 +352,7 @@ async def test_reports_api_serves_the_report_with_resolved_citations(client, db_
 
     lst = (await client.get("/api/reports")).json()["items"]
     assert [x["id"] for x in lst] == [rid]  # the template's daily digests are not Lageberichte
-    assert set(lst[0]) == {"id", "week", "created_at", "model", "lead_de"}
+    assert lst[0]["kind"] == "w" and lst[0]["period_start"] == lst[0]["week"]
 
     full = (await client.get("/api/reports/latest")).json()
     assert full["id"] == rid and full["model"] == "mock" and full["week"]
@@ -393,6 +394,36 @@ async def test_report_run_without_signals_says_why(client, db_session, movements
     r = await client.post("/api/report/run")
     assert r.status_code == 200 and r.json() == {"ok": False, "id": None, "reason": "no_signals"}
     assert (await client.get("/api/reports/latest")).status_code == 404
+
+
+async def test_calendar_reports_use_calendar_evidence_and_have_separate_archives(client, db_session, monkeypatch):
+    await _login(client)
+    monkeypatch.setattr("mhs.api.reports.report_period", lambda kind, start: report_period(
+        kind, start, now=datetime(2027, 1, 1, 8, tzinfo=UTC),
+    ))
+    world = await _world(db_session, NOW)
+    # 1 October local time: collected later, but counted by its publication date.
+    first = _signal(world["src"], "Erste Meldung des Monats", created=NOW)
+    first.published_at = datetime(2026, 9, 30, 22, tzinfo=UTC)
+    # 1 November local time: outside October, within the quarter.
+    later = _signal(world["src"], "Meldung aus dem Folgemonat", created=NOW)
+    later.published_at = datetime(2026, 10, 31, 23, tzinfo=UTC)
+    db_session.add_all([first, later])
+    await db_session.commit()
+    weekly = await write_report(db_session, today=TODAY)
+    for kind, last in (("m", "2026-10-31"), ("q", "2026-12-31")):
+        created = await client.post("/api/report/run", json={"kind": kind, "start": "2026-10-01"})
+        assert created.status_code == 200 and created.json()["ok"]
+        report_id = created.json()["id"]
+        archive = (await client.get("/api/reports", params={"kind": kind, "start": "2026-10-01"})).json()["items"]
+        assert [row["id"] for row in archive] == [report_id]
+        detail = (await client.get(f"/api/reports/{report_id}")).json()
+        assert detail["period_end"] == last and detail["week"] is None
+        assert detail["friday_de"] == "" and detail["friday_signal_ids"] == []
+        assert str(first.id) in detail["signals"]
+        assert (str(later.id) in detail["signals"]) == (kind == "q")
+    assert (await client.get("/api/reports/latest")).json()["id"] == str(weekly.id)
+    assert (await client.post("/api/report/run", json={"kind": "q", "start": "2026-11-01"})).status_code == 422
 
 
 async def test_report_run_refuses_to_run_twice_at_once(client, movements):

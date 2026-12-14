@@ -312,7 +312,7 @@ class Cycle(Base):
 
 
 class Digest(Base):
-    """The template's digest table, served as the weekly Lagebericht."""
+    """Weekly Lageberichte and reports for calendar months or quarters."""
 
     __tablename__ = "digests"
 
@@ -325,6 +325,10 @@ class Digest(Base):
     model: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
     week: Mapped[date | None] = mapped_column(Date, nullable=True)  # ISO week Monday
+    period_kind: Mapped[str | None] = mapped_column(String(1))
+    period_start: Mapped[date | None]
+    period_end: Mapped[date | None]
+    period_through: Mapped[date | None]
     # The weekly written update to Caritas (the Freitagsnotiz).
     friday_de: Mapped[str | None] = mapped_column(Text, nullable=True)
 
