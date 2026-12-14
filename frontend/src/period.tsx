@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { dayKey, isoWeek, mondayOf, rangeText } from "./i18n";
+import { dayKey, isoWeek, mondayOf, parseDay, rangeText } from "./i18n";
 
 /** The three grains the scanner can be read at. */
 export type Gran = "w" | "m" | "q";
@@ -60,6 +60,16 @@ export function inPeriod(iso: string | null | undefined, p: Period): boolean {
   return d >= p.from && d <= p.to;
 }
 
+function periodOffset(gran: Gran, anchor: Date, today: Date): number {
+  if (gran === "w") {
+    // Compare calendar days in UTC so a daylight-saving change cannot shift the week.
+    return Math.max(0, (Date.parse(dayKey(mondayOf(today))) - Date.parse(dayKey(mondayOf(anchor)))) / 604_800_000);
+  }
+  const monthsPerPeriod = gran === "q" ? 3 : 1;
+  const index = (day: Date) => Math.floor((day.getFullYear() * 12 + day.getMonth()) / monthsPerPeriod);
+  return Math.max(0, index(today) - index(anchor));
+}
+
 interface PeriodState {
   period: Period;
   setGran: (g: Gran) => void;
@@ -68,30 +78,47 @@ interface PeriodState {
   step: (by: 1 | -1) => void;
   canOlder: boolean;
   canNewer: boolean;
+  maxOffset: number;
 }
 
 const PeriodContext = createContext<PeriodState | null>(null);
 const KEY = "mhs.period";
 
-function readStored(): { gran: Gran; offset: number } {
+type Selection = { gran: Gran; anchor: string };
+
+function anchorForOffset(gran: Gran, offset: number, today: Date): string {
+  return offset === 0 ? dayKey(today) : makePeriod(gran, offset, today).from;
+}
+
+function readStored(): Selection {
+  const today = new Date();
   try {
     const v: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
     if (v && typeof v === "object") {
-      const { gran, offset } = v as { gran?: unknown; offset?: unknown };
-      if ((gran === "w" || gran === "m" || gran === "q") && typeof offset === "number" && offset >= 0 && offset <= MAX_OFFSET[gran])
-        return { gran, offset: Math.floor(offset) };
+      const { gran, anchor, offset } = v as { gran?: unknown; anchor?: unknown; offset?: unknown };
+      if (gran === "w" || gran === "m" || gran === "q") {
+        if (typeof anchor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(anchor)
+            && anchor <= dayKey(today) && dayKey(parseDay(anchor)) === anchor)
+          return { gran, anchor };
+        if (typeof offset === "number" && offset >= 0 && offset <= MAX_OFFSET[gran])
+          return { gran, anchor: anchorForOffset(gran, Math.floor(offset), today) };
+      }
     }
   } catch {
     /* storage unavailable or not JSON */
   }
-  return { gran: "w", offset: 0 };
+  return { gran: "w", anchor: dayKey(today) };
 }
 
 /** One period for the whole app: choosing a month on Lage keeps it on Signale. Kept for the browser tab. */
 export function PeriodProvider({ children }: { children: ReactNode }) {
   const [sel, setSel] = useState(readStored);
   const value = useMemo<PeriodState>(() => {
-    const store = (next: { gran: Gran; offset: number }) => {
+    const today = new Date();
+    const offset = periodOffset(sel.gran, parseDay(sel.anchor), today);
+    // A month or quarter can point further back than the usual week-picker range.
+    const maxOffset = Math.max(MAX_OFFSET[sel.gran], offset);
+    const store = (next: Selection) => {
       setSel(next);
       try {
         sessionStorage.setItem(KEY, JSON.stringify(next));
@@ -99,13 +126,18 @@ export function PeriodProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     };
+    const selectOffset = (next: number) => {
+      const bounded = Math.max(0, Math.min(maxOffset, next));
+      if (bounded !== offset) store({ gran: sel.gran, anchor: anchorForOffset(sel.gran, bounded, today) });
+    };
     return {
-      period: makePeriod(sel.gran, sel.offset),
-      setGran: (gran) => store({ gran, offset: 0 }),
-      selectOffset: (offset) => store({ gran: sel.gran, offset: Math.max(0, Math.min(MAX_OFFSET[sel.gran], offset)) }),
-      step: (by) => store({ gran: sel.gran, offset: Math.max(0, Math.min(MAX_OFFSET[sel.gran], sel.offset + by)) }),
-      canOlder: sel.offset < MAX_OFFSET[sel.gran],
-      canNewer: sel.offset > 0,
+      period: makePeriod(sel.gran, offset, today),
+      setGran: (gran) => { if (gran !== sel.gran) store({ ...sel, gran }); },
+      selectOffset,
+      step: (by) => selectOffset(offset + by),
+      canOlder: offset < maxOffset,
+      canNewer: offset > 0,
+      maxOffset,
     };
   }, [sel]);
   return <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>;

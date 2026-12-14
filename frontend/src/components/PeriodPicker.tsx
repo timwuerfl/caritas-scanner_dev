@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { dayKey, isoWeek, mondayOf, parseDay, useT } from "../i18n";
-import { makePeriod, MAX_OFFSET, usePeriod } from "../period";
+import { makePeriod, usePeriod } from "../period";
 
 const locale = "de-DE";
 
@@ -12,12 +12,12 @@ function daysFrom(date: Date, count: number) {
 
 export function PeriodPicker() {
   const t = useT();
-  const { period, selectOffset } = usePeriod();
+  const { period, selectOffset, maxOffset } = usePeriod();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const [page, setPage] = useState(() => parseDay(period.from));
   const today = new Date();
-  const oldest = makePeriod(period.gran, MAX_OFFSET[period.gran], today).from;
+  const oldest = makePeriod(period.gran, maxOffset, today).from;
   const newest = makePeriod(period.gran, 0, today).from;
   const year = page.getFullYear();
   const month = page.getMonth();
@@ -29,7 +29,7 @@ export function PeriodPicker() {
   const pageKey = (iso: string) => iso.slice(0, weekly ? 7 : 4);
   const pageLabel = weekly ? first.toLocaleDateString(locale, { month: "long", year: "numeric" }) : String(year);
   const pageStep = (by: number) => setPage(weekly ? new Date(year, month + by, 1) : new Date(year + by, 0, 1));
-  const available = new Map(Array.from({ length: MAX_OFFSET[period.gran] + 1 }, (_, offset) => {
+  const available = new Map(Array.from({ length: maxOffset + 1 }, (_, offset) => {
     const option = makePeriod(period.gran, offset, today);
     return [option.from, option] as const;
   }));
