@@ -35,8 +35,8 @@ class SuggestionNotPending(RuntimeError):
         self.status = status
 
 
-async def _unique_slug(session: AsyncSession, name: str) -> str:
-    base = f"{SLUG_PREFIX}{slugify(name)}"[:SLUG_MAX].rstrip("-")
+async def unique_slug(session: AsyncSession, name: str, prefix: str = SLUG_PREFIX) -> str:
+    base = f"{prefix}{slugify(name)}"[:SLUG_MAX].rstrip("-")
     stem = base[:SLUG_MAX - 20]  # every suffixed variant still starts with this
     taken = set((await session.execute(select(Source.slug).where(Source.slug.like(f"{stem}%")))).scalars())
     if base not in taken:
@@ -50,7 +50,7 @@ async def _unique_slug(session: AsyncSession, name: str) -> str:
         n += 1
 
 
-async def _existing_source(session: AsyncSession, urls: list[str]) -> Source | None:
+async def existing_source(session: AsyncSession, urls: list[str]) -> Source | None:
     keys = {suggest_key(u) for u in urls if u}
     for src in (await session.execute(select(Source).where(Source.url.is_not(None) | Source.homepage.is_not(None)))).scalars():
         if any(u and suggest_key(u) in keys for u in (src.url, src.homepage)):
@@ -66,12 +66,12 @@ async def _resolve(session: AsyncSession, http: httpx.AsyncClient, sugg: SourceS
         sugg.status, sugg.reason = "failed", verdict.reason
         return False
     # The catalogue may have gained this source while the suggestion waited.
-    dup = await _existing_source(session, [sugg.url, verdict.url])
+    dup = await existing_source(session, [sugg.url, verdict.url])
     if dup is not None:
         sugg.status, sugg.reason = "failed", f"bereits als Quelle erfasst: {dup.slug}"
         return False
     src = Source(
-        slug=await _unique_slug(session, sugg.name),
+        slug=await unique_slug(session, sugg.name),
         name=sugg.name,
         layer=sugg.layer,
         authority=sugg.authority,

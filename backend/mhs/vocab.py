@@ -108,7 +108,8 @@ SIGNAL_TYPES: list[str] = list(SIGNAL_TYPE_LABELS)
 # --- sources ------------------------------------------------------------------
 AUTHORITY_WEIGHTS: dict[str, float] = {"high": 1.0, "medium": 0.7, "low": 0.4}
 SCOPES: list[str] = ["gemeinde", "landkreis", "bezirk", "land", "bund", "eu", "extern"]
-METHODS: list[str] = ["rss", "page", "query", "diff", "pdf", "newsletter", "api", "social"]
+# "upload": documents a reader uploaded by hand (mhs.sources.manual); never collected.
+METHODS: list[str] = ["rss", "page", "query", "diff", "pdf", "newsletter", "api", "social", "upload"]
 COLLECTED_METHODS: tuple[str, ...] = ("rss", "page", "query", "diff", "pdf")
 PRIORITIES: list[str] = ["core", "thematic"]
 

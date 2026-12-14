@@ -102,7 +102,7 @@ def _truncate(text: str | None, limit: int = 6000) -> str:
 def user_message(item: FeedItem, source: Source) -> str:
     published = item.published_at.date().isoformat() if item.published_at else "unknown"
     # A PDF's text is already capped at collection; cutting it again here would hide most of a protocol.
-    limit = settings.max_pdf_chars if source.method == "pdf" else 6000
+    limit = settings.max_pdf_chars if source.method in ("pdf", "upload") else 6000
     outlet = f"OUTLET: {item.outlet}\n" if item.outlet else ""
     return (
         f"SOURCE: {source.name} (layer: {source.layer}; authority: {source.authority}; "

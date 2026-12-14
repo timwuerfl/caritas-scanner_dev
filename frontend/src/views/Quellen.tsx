@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { api } from "../api";
+import { AddSourcePanel } from "../components/AddSourcePanel";
 import { LayerFilter } from "../components/LayerFilter";
 import { PageHeader } from "../components/PageHeader";
 import { SuggestionsPanel } from "../components/SuggestionsPanel";
@@ -49,7 +50,9 @@ export function Quellen({ meta }: { meta: Meta | null }) {
         )}
       </p>
 
-      <div className="flex flex-wrap items-start gap-x-9 gap-y-6">
+      <AddSourcePanel meta={meta} onAdded={res.reload} />
+
+      <div className="flex flex-wrap items-start gap-x-9 gap-y-6 mt-9">
         <div className="flex-[1_1_240px] max-w-[320px] min-w-0">
           <LayerFilter value={layer} onChange={setLayer} counts={counts} allCount={ratio(items)} meta={meta} hint={t("src_collected")} />
         </div>
@@ -204,6 +207,7 @@ function Row({ s }: { s: SourceOut }) {
         )}
         {s.priority === "core" && <span className="tag ml-2">{t("core")}</span>}
         {s.origin === "suggestion" && <span className="tag ml-2">{t("src_suggestion_badge")}</span>}
+        {s.origin === "manual" && <span className="tag ml-2">{t("src_manual_badge")}</span>}
       </td>
       <td>{METHOD_LABELS[s.method] ?? s.method}</td>
       <td>{s.authority}</td>

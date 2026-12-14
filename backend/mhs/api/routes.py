@@ -72,6 +72,8 @@ async def meta(session: AsyncSession = Depends(get_session)) -> dict:
         "signal_types": {k: {"de": v.de} for k, v in vocab.SIGNAL_TYPE_LABELS.items()},
         "last_cycle": _cycle_out(last) if last else None,
         "cycle_hour_utc": settings.cycle_hour_utc,
+        "upload_limits": {"pages": settings.max_pdf_pages, "chars": settings.max_pdf_chars,
+                          "megabytes": settings.max_pdf_bytes // 1_000_000},
     }
 
 

@@ -101,6 +101,8 @@ async def verify_candidate(http: httpx.AsyncClient, url: str) -> Verdict:
     if r.status_code != 200:
         return Verdict(False, None, None, 0, f"nicht erreichbar: HTTP {r.status_code}")
     final = str(r.url)
+    if "pdf" in r.headers.get("content-type", "").lower() or r.content[:1024].lstrip().startswith(b"%PDF-"):
+        return Verdict(False, None, None, 0, "die Adresse ist eine einzelne PDF-Datei, keine Quelle mit laufenden Einträgen")
 
     # 1. the URL is itself a feed
     n = await _feed_items(r)

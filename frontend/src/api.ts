@@ -1,5 +1,6 @@
 import type {
   CycleOut,
+  DocumentOut,
   EntityBrief,
   EntityDetail,
   EventOut,
@@ -116,6 +117,14 @@ export const api = {
     post<{ ok: boolean; id?: string | null; reason?: string }>("/api/report/run", { kind, start }),
   trends: (weeks = 12) => get<{ weeks: number; cells: TrendCell[]; movers: Mover[] }>("/api/trends", { weeks }),
   sources: () => get<{ items: SourceOut[] }>("/api/sources"),
+  addSource: (body: { url: string; name: string; layer: string }) => post<SourceOut>("/api/sources", body),
+  /** The file itself is the request body; title and layer travel in the query string. */
+  uploadDocument: (file: File, layer: string, title: string) => {
+    const qs = new URLSearchParams({ layer, filename: file.name });
+    if (title.trim()) qs.set("title", title.trim());
+    return request<DocumentOut>(`/api/sources/upload?${qs}`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: file });
+  },
+  documents: () => get<DocumentOut[]>("/api/documents"),
   cycles: () => get<{ items: CycleOut[] }>("/api/cycles"),
   runCycle: () => post<{ started: boolean; reason?: string }>("/api/cycle/run"),
   suggestions: (status: string = "all") => get<Suggestion[] | { items: Suggestion[] }>("/api/suggestions", { status }).then(unwrapList),

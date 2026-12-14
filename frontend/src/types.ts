@@ -335,6 +335,8 @@ export interface Meta {
   signal_types: Record<string, Label>;
   last_cycle: CycleOut | null;
   cycle_hour_utc: number;
+  /** How much of an uploaded PDF is read, and how large the file may be. Older backends omit it. */
+  upload_limits?: { pages: number; chars: number; megabytes: number };
 }
 
 export interface Overview {
@@ -376,8 +378,28 @@ export interface SourceOut {
   items_7d: number;
   items_30d?: number;
   signals_7d: number;
-  /** "catalogue" (the original 168) or "suggestion" (adopted from the weekly proposal run). Older backends omit it. */
-  origin?: "catalogue" | "suggestion";
+  /** "catalogue" (the original 168), "suggestion" (adopted from the weekly proposal run) or "manual" (added by a reader). Older backends omit it. */
+  origin?: "catalogue" | "suggestion" | "manual";
+}
+
+/** A PDF a reader uploaded. `url` is the stored file, served by this backend. */
+export interface DocumentOut {
+  id: string;
+  title: string;
+  filename: string;
+  layer: Layer;
+  source_slug: string;
+  url: string;
+  size_bytes: number;
+  pages: number;
+  pages_read: number;
+  chars: number;
+  truncated: boolean;
+  pdf_created_at: string | null;
+  uploaded_at: string;
+  /** pending: waits for the next cycle. discarded: extraction found no signal in it. */
+  status: "pending" | "signal" | "discarded";
+  signal_id: string | null;
 }
 
 // --- source suggestions (Task 9/10: self-updating sources) -------------------------------------

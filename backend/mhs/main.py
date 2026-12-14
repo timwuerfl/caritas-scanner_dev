@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from mhs.api import auth, network, questions, reports, routes, suggestions
+from mhs.api import auth, network, questions, reports, routes, sources, suggestions
 from mhs.config import settings
 
 log = logging.getLogger(__name__)
@@ -65,7 +65,7 @@ app.add_middleware(
 app.include_router(routes.open_router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(routes.router, prefix="/api")
-for extra in (questions.router, network.router, reports.router, suggestions.router):
+for extra in (questions.router, network.router, reports.router, suggestions.router, sources.router):
     app.include_router(extra, prefix="/api")
 
 if STATIC.exists():

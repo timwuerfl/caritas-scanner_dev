@@ -100,6 +100,7 @@ export const METHOD_LABELS: Record<string, string> = {
   newsletter: "Newsletter",
   api: "API",
   social: "Social Media",
+  upload: "Upload",
 };
 
 export const COLLECTED_METHODS = ["rss", "page", "query", "diff", "pdf"];
@@ -222,6 +223,8 @@ export function plainName(name: string | null | undefined): string {
  * are all outside text; a `javascript:` URL in an href would run on click. */
 export function safeUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
+  // An uploaded PDF is served by this backend, under a path of its own.
+  if (/^\/api\/documents\/[0-9a-f-]+\/file$/.test(url)) return url;
   try {
     const u = new URL(url);
     return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined;

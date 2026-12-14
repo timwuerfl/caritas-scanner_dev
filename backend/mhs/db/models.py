@@ -17,6 +17,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    LargeBinary,
     Sequence,
     String,
     Text,
@@ -80,8 +81,9 @@ class Source(Base):
     # method=diff: the normalised main text last seen, and its hash. First sight is a baseline.
     snapshot_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     snapshot_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # "catalogue" (data/sources.yaml) | "suggestion" (adopted from a SourceSuggestion). The
-    # catalogue loader never prunes a suggestion source: it is in no catalogue by design.
+    # "catalogue" (data/sources.yaml) | "suggestion" (adopted from a SourceSuggestion) |
+    # "manual" (added by a reader: a pasted URL, or the per-layer holder of uploaded PDFs).
+    # The catalogue loader prunes only catalogue rows: the others are in no catalogue by design.
     origin: Mapped[str] = mapped_column(String(12), default="catalogue", server_default="catalogue")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -152,6 +154,39 @@ class FeedItem(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     source: Mapped["Source"] = relationship(back_populates="feed_items")
+
+
+class Document(Base):
+    """A PDF a reader uploaded by hand. The file itself is kept here; its text (the first
+    max_pdf_pages pages, max_pdf_chars characters) is the summary of the feed item the upload
+    created, so extraction treats it like any collected PDF."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid)
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"), index=True
+    )
+    feed_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("feed_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(300))
+    filename: Mapped[str] = mapped_column(String(300))
+    # The same file uploaded twice is one document.
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    pages: Mapped[int] = mapped_column(Integer)
+    pages_read: Mapped[int] = mapped_column(Integer)
+    chars: Mapped[int] = mapped_column(Integer)
+    # True when the file had more pages or text than was read.
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    pdf_created_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Deferred: listing documents must not pull megabytes of PDF per row.
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    uploaded_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    source: Mapped["Source"] = relationship()
+    feed_item: Mapped["FeedItem | None"] = relationship()
 
 
 class Story(Base):

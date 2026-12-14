@@ -11,6 +11,7 @@ links that are not PDFs is skipped, not mis-parsed."""
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import urljoin, urlsplit
@@ -77,10 +78,21 @@ def pdf_links(html: bytes, base_url: str) -> list[tuple[str, str]]:
     return out
 
 
-def pdf_text(data: bytes, max_pages: int, max_chars: int) -> tuple[str, datetime | None]:
+@dataclass
+class PdfExtract:
+    text: str
+    created: datetime | None
+    pages: int  # in the file
+    pages_read: int
+    truncated: bool  # more pages or more text than was read
+
+
+def pdf_extract(data: bytes, max_pages: int, max_chars: int) -> PdfExtract:
     reader = PdfReader(BytesIO(data))
+    pages = len(reader.pages)
     parts = [(page.extract_text() or "") for page in reader.pages[:max_pages]]
-    text = "\n".join(parts).strip()[:max_chars]
+    full = "\n".join(parts).strip()
+    text = full[:max_chars]
 
     created: datetime | None = None
     meta = reader.metadata
@@ -93,7 +105,12 @@ def pdf_text(data: bytes, max_pages: int, max_chars: int) -> tuple[str, datetime
                 created = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
             except ValueError:
                 created = None
-    return text, created
+    return PdfExtract(text, created, pages, min(pages, max_pages), pages > max_pages or len(full) > max_chars)
+
+
+def pdf_text(data: bytes, max_pages: int, max_chars: int) -> tuple[str, datetime | None]:
+    found = pdf_extract(data, max_pages, max_chars)
+    return found.text, found.created
 
 
 async def _download_capped(http: httpx.AsyncClient, url: str) -> bytes | None:

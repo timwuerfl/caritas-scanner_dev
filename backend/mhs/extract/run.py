@@ -129,10 +129,11 @@ def _published_at(item: FeedItem, source: Source, result: ExtractionResult) -> d
     own date can be the date of a coming development ("Bürgerversammlung am 12. November"),
     and a feed can date an entry by its event. Either would put the signal in the future.
     A diff item is the change itself, so it is dated when the change was seen; a date in its
-    changed lines is whatever the page says, not when it changed."""
+    changed lines is whatever the page says, not when it changed. An uploaded document is
+    dated when a reader added it: that is when the scanner learned of it."""
     ceiling = item.created_at or utcnow()
     stated = item.published_at
-    if stated is None and source.method != "diff":
+    if stated is None and source.method not in ("diff", "upload"):
         stated = _as_instant(result.item_date)
     return min(stated, ceiling) if stated else ceiling
 
@@ -140,8 +141,9 @@ def _published_at(item: FeedItem, source: Source, result: ExtractionResult) -> d
 def _is_archive(item: FeedItem, result: ExtractionResult) -> bool:
     """An undated list-page item whose own stated date lies outside the freshness window is
     archive, not news (first live run: "ab dem 10. Dezember 2023" on a municipal news page).
-    Never a diff item: it is a change seen today, whatever date its changed lines carry."""
-    if item.source.method == "diff":
+    Never a diff item: it is a change seen today, whatever date its changed lines carry.
+    Never an uploaded document either: a reader chose it, whatever its age."""
+    if item.source.method in ("diff", "upload"):
         return False
     if item.published_at is not None or result.item_date is None:
         return False
