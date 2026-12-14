@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { api, isNotFound, questionsCached } from "../api";
+import { api, isNotFound } from "../api";
 import { AgendaRow } from "../components/AgendaRow";
 import { LayerFilter } from "../components/LayerFilter";
 import { PageHeader } from "../components/PageHeader";
@@ -13,7 +13,7 @@ import { inPeriod, usePeriod } from "../period";
 import { LAYERS, type Layer, type Meta, type Overview } from "../types";
 import { useAsync } from "../useAsync";
 import { usePeriodSignals } from "../usePeriodSignals";
-import { balanceAt, evidenceIn, qNumber } from "../useQuestions";
+import { balanceAt, evidenceIn, qNo } from "../useQuestions";
 
 const TOP = 6;
 const DATES = 5;
@@ -31,7 +31,7 @@ export function Lage({ meta }: { meta: Meta | null }) {
     () => api.signals({ layer, since: period.from, until: period.to, sort: "score", per_page: TOP }),
     [layer, period.from, period.to],
   );
-  const qs = useAsync(() => questionsCached(), []);
+  const qs = useAsync(api.questions, []);
   const reports = useAsync(() => api.reports(), []);
   const ev = useAsync(() => {
     const r = eventRange(120);
@@ -108,7 +108,7 @@ export function Lage({ meta }: { meta: Meta | null }) {
               {moved.slice(0, 6).map(({ q, n }) => (
                 <li key={q.id} className="rule">
                   <Link to={`/fragen/${q.id}`} className="hit grid sm:grid-cols-[34px_minmax(0,1fr)_220px] grid-cols-[34px_minmax(0,1fr)] gap-x-3 gap-y-3 py-3.5 pr-3">
-                    <span className="num font-bold">{qNumber(q.id)}</span>
+                    <span className="num font-bold">{qNo(q, q.id)}</span>
                     <span>
                       {pick(q, "title")} <span className="new ml-1">{t("n_new", { n })}</span>
                     </span>

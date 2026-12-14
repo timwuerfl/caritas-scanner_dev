@@ -1,5 +1,6 @@
 """/api/questions: the fifteen as a ledger with balance, movement, a 12-week series and the
 latest evidence; /api/questions/{id} with the report's evidence descriptions and every quote."""
+import json
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -14,7 +15,9 @@ from mhs.api import questions as questions_api
 from mhs.config import settings
 from mhs.db.engine import get_session
 from mhs.db.models import FeedItem, Judgement, Signal, Source
-from mhs.questions.load import load_questions, upsert_questions
+from mhs.questions.judge import judge_pending
+from mhs.questions.load import FIELDS, load_questions, seed_questions, upsert_questions
+from mhs.report.run import write_report
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 
@@ -88,6 +91,128 @@ async def seeded(db_session):
 async def test_questions_need_a_session(client, seeded):
     assert (await client.get("/api/questions")).status_code == 401
     assert (await client.get("/api/questions/q02")).status_code == 401
+    assert (await client.get("/api/questions/catalogue")).status_code == 401
+    assert (await client.post("/api/questions", json={})).status_code == 401
+    assert (await client.post("/api/questions/review", json={})).status_code == 401
+    assert (await client.put("/api/questions/q02/status", json={"revision": 1, "archived": True})).status_code == 401
+
+
+async def test_question_review_checks_the_unsaved_draft_without_updating_the_catalogue(client, seeded, monkeypatch):
+    await _login(client)
+    original = (await client.get("/api/questions/q02")).json()
+    draft = {
+        "field": "for_de", "text": "Förderung angekündigt",
+        "context": {"title_de": "Wird aus dem Piloten ein Dauerangebot?", "against_de": "Nur befristet verlängert"},
+    }
+    assert (await client.post("/api/questions/review", json=draft)).status_code == 503
+    assert (await client.post("/api/questions/review", json={**draft, "field": "revision"})).status_code == 422
+    # German only: there is no English field to review and no feedback language to choose.
+    assert (await client.post("/api/questions/review", json={**draft, "field": "for_en"})).status_code == 422
+    assert (await client.post("/api/questions/review", json={**draft, "feedback_language": "en"})).status_code == 422
+    assert (await client.post("/api/questions/review", json={
+        **draft, "context": {"title_en": "Will the pilot become permanent?"}})).status_code == 422
+    monkeypatch.setattr(settings, "openrouter_api_key", "test-key")
+
+    async def complete_json(**request):
+        assert request["model"] == settings.extraction_model
+        assert "Selected field: for_de." in request["system"] and "Replacement character limit: 3000." in request["system"]
+        assert "Write the assessment in German" in request["system"] and "English" not in request["system"]
+        assert json.loads(request["user"]) == {"text": draft["text"], "context": draft["context"]}
+        return {
+            "assessment": "Eine Ankündigung belegt weniger als ein verabschiedeter Haushalt.",
+            "suggestion": "Ein verabschiedeter Haushalt enthält einen dauerhaften Ansatz.",
+        }
+
+    monkeypatch.setattr("mhs.questions.review.llm.complete_json", complete_json)
+    response = await client.post("/api/questions/review", json=draft)
+    assert response.status_code == 200
+    assert response.json()["suggestion"] == "Ein verabschiedeter Haushalt enthält einen dauerhaften Ansatz."
+    current = (await client.get("/api/questions/q02")).json()
+    assert current["for_de"] == original["for_de"] and current["revision"] == original["revision"]
+
+
+async def test_question_versions_preserve_evidence_and_exclude_the_archive_from_new_reports(
+    client, seeded, db_session, monkeypatch,
+):
+    await _login(client)
+    original = (await client.get("/api/questions/q02")).json()
+    before = await write_report(db_session)
+    assert before and any(q["question_id"] == "q02" for q in before.payload["questions"])
+
+    fields = {field: original[field] for field in FIELDS}
+    fixed = await client.put("/api/questions/q02", json={
+        **fields, "title_de": "Korrigierte Schreibweise", "revision": original["revision"], "correction": True,
+    })
+    assert fixed.json() == {"id": "q02"}
+    corrected = (await client.get("/api/questions/q02")).json()
+    assert corrected["evidence"] == original["evidence"]
+    assert (await client.put("/api/questions/q02", json={**fields, "revision": original["revision"]})).status_code == 409
+
+    edited = await client.put("/api/questions/q02", json={
+        **fields, "title_de": "Wird ein Rufbus eingerichtet?", "for_de": "Ein neuer Rufbus",
+        "revision": corrected["revision"],
+    })
+    assert edited.status_code == 200
+    current_id = edited.json()["id"]
+    current = (await client.get(f"/api/questions/{current_id}")).json()
+    old = (await client.get("/api/questions/q02")).json()
+    assert current["version"] == 2 and current["sort"] == old["sort"] == 2
+    assert current["replaces_id"] == "q02" and old["replaced_by_id"] == current_id
+    assert old["title_de"] == "Korrigierte Schreibweise" and old["evidence"] == original["evidence"]
+    assert current["evidence"] == [] and not [k for k in current if k.endswith("_en")]
+    assert "q02" not in {q["id"] for q in (await client.get("/api/questions")).json()}
+    assert (await client.put("/api/questions/q02/status", json={"revision": old["revision"], "archived": False})).status_code == 409
+
+    assert await seed_questions(db_session, load_questions(DATA / "questions.yaml")) == 0
+    assert (await client.get("/api/questions/q02")).json()["title_de"] == old["title_de"]
+    after = await write_report(db_session)
+    assert after and all(q["question_id"] != "q02" for q in after.payload["questions"])
+
+    db_session.add(Signal(
+        source_id=seeded["signals"][0].source_id, headline_de="Ein neuer Rufbus startet im Ort",
+        signal_type="decision", is_founder=True, regional_relevance=1.0,
+    ))
+    await db_session.commit()
+    await judge_pending(db_session)
+    assert [j["quote"] for j in (await client.get(f"/api/questions/{current_id}")).json()["evidence"]] == [
+        "Ein neuer Rufbus startet im Ort",
+    ]
+
+    async def live_judge(system, _user):
+        assert "q02 —" not in system[0]["text"]
+        assert f"{current_id} — Wird ein Rufbus eingerichtet?" in system[0]["text"]
+        return {"judgements": []}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(settings, "openrouter_api_key", "test-key")
+        patch.setattr("mhs.questions.judge._judge_live", live_judge)
+        assert (await judge_pending(db_session)).judged > 0
+    assert (await client.get("/api/questions/q02")).json()["evidence"] == original["evidence"]
+
+
+async def test_add_archive_reactivate_and_empty_ledger(client, seeded):
+    await _login(client)
+    sample = load_questions(DATA / "questions.yaml")[0]
+    fields = {key: value for key, value in sample.items() if key.endswith("_de")}
+    invalid = await client.post("/api/questions", json={**fields, "title_de": "   "})
+    assert invalid.status_code == 422
+    # German only: a question has no English fields to set.
+    assert (await client.post("/api/questions", json={**fields, "title_en": "Room?"})).status_code == 422
+    response = await client.post("/api/questions", json=fields)
+    assert response.status_code == 201
+    new_id = response.json()["id"]
+    ledger = (await client.get("/api/questions")).json()
+    assert len(ledger) == 16 and ledger[-1]["id"] == new_id
+    for q in ledger:
+        response = await client.put(f"/api/questions/{q['id']}/status", json={"revision": q["revision"], "archived": True})
+        assert response.status_code == 200
+    assert (await client.get("/api/questions")).json() == []
+    catalogue = (await client.get("/api/questions/catalogue")).json()
+    assert len(catalogue) == 16 and all(q["archived_at"] for q in catalogue)
+    revision = next(q["revision"] for q in catalogue if q["id"] == "q01")
+    response = await client.put("/api/questions/q01/status", json={"revision": revision, "archived": False})
+    assert response.status_code == 200
+    assert [q["id"] for q in (await client.get("/api/questions")).json()] == ["q01"]
 
 
 async def test_ledger_lists_the_fifteen_with_balance_movement_series_and_latest(client, seeded):
@@ -168,7 +293,7 @@ async def test_live_mode_omits_mock_judgements(client, db_session, monkeypatch):
     q02 = (await client.get("/api/questions")).json()[1]
     assert q02["counts"] == {"for": 1, "against": 1}
 
-    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
     q02 = (await client.get("/api/questions")).json()[1]
     assert q02["counts"] == {"for": 1, "against": 0} and q02["movement"] == "for"
     assert [j["model"] for j in q02["latest"]] == [settings.judge_model]

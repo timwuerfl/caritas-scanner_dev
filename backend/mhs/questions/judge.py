@@ -1,4 +1,4 @@
-"""judge_pending — read founding signals against the fifteen monitoring questions.
+"""judge_pending — read founding signals against the active monitoring questions.
 
 Founders above the relevance floor (Bund, Freistaat and peer cases excepted) that the
 current judge model has not read go to the model in batches; every judgement it returns
@@ -20,7 +20,8 @@ from mhs.config import settings
 from mhs.db.models import Judgement, Question, Signal, Source, utcnow
 from mhs.llm.client import LLMAuthError, LLMRequestError
 from mhs.questions import prompt
-from mhs.questions.mock import mock_judge
+from mhs.questions.load import lock_catalogue
+from mhs.questions.mock import MockRule, mock_judge, rules_for
 from mhs.questions.schema import JUDGE_SCHEMA
 from mhs.questions.validate import JudgementDraft, JudgementShapeError, validate_judgements
 
@@ -92,7 +93,7 @@ class _Outcome:
 
 async def _run_batch(
     batch: list[tuple[str, Signal]], fields: dict[str, list[str]], system: list[dict], question_ids: set[str],
-    sem: asyncio.Semaphore, abort: _Abort,
+    mock_rules: tuple[MockRule, ...], sem: asyncio.Semaphore, abort: _Abort,
 ) -> _Outcome:
     user = prompt.user_message(batch)
     async with sem:
@@ -103,7 +104,7 @@ async def _run_batch(
                 if settings.llm_enabled:
                     raw = await _judge_live(system, user)
                 else:
-                    raw = mock_judge({lid: "\n".join(f) for lid, f in fields.items()})
+                    raw = mock_judge({lid: "\n".join(f) for lid, f in fields.items()}, rules=mock_rules)
             except (LLMAuthError, LLMRequestError) as exc:
                 abort.reason = f"{type(exc).__name__}: {exc}"
                 log.error("judge aborted: %s", exc)
@@ -146,10 +147,10 @@ async def _pending(session: AsyncSession, model: str, limit: int) -> list[Signal
 async def judge_pending(session: AsyncSession, *, limit: int | None = None) -> JudgeStats:
     stats = JudgeStats()
     model = current_model()
-    questions = (await session.execute(select(Question).order_by(Question.sort))).scalars().all()
+    questions = (await session.scalars(
+        select(Question).where(Question.archived_at.is_(None)).order_by(Question.sort)
+    )).all()
     if not questions:
-        stats.aborted = "no questions loaded (run scripts/load_sources.py)"
-        log.warning("judge: %s", stats.aborted)
         return stats
 
     # Cost guard: half the extraction cap per run, unless the caller says otherwise.
@@ -160,6 +161,7 @@ async def judge_pending(session: AsyncSession, *, limit: int | None = None) -> J
 
     system = prompt.system_blocks(questions)
     question_ids = {q.id for q in questions}
+    mock_rules = () if settings.llm_enabled else rules_for(questions)
     size = max(1, settings.judge_batch_size)
     batches: list[tuple[list[tuple[str, Signal]], dict[str, list[str]]]] = []
     for start in range(0, len(signals), size):
@@ -170,9 +172,17 @@ async def judge_pending(session: AsyncSession, *, limit: int | None = None) -> J
 
     sem = asyncio.Semaphore(JUDGE_CONCURRENCY if settings.llm_enabled else 64)
     abort = _Abort()
-    outcomes = await asyncio.gather(*(_run_batch(b, f, system, question_ids, sem, abort) for b, f in batches))
+    outcomes = await asyncio.gather(*(
+        _run_batch(b, f, system, question_ids, mock_rules, sem, abort) for b, f in batches
+    ))
     stats.aborted = abort.reason
 
+    # A question may have been archived while the model was running. Never replace
+    # its old evidence or attach new evidence to it after that change.
+    await lock_catalogue(session)
+    active_ids = set(await session.scalars(select(Question.id).where(
+        Question.id.in_(question_ids), Question.archived_at.is_(None)
+    )))
     now = utcnow()
     for out in outcomes:
         if out.kept is None:
@@ -186,8 +196,11 @@ async def judge_pending(session: AsyncSession, *, limit: int | None = None) -> J
             async with session.begin_nested():
                 # One reading per signal: a re-read by a new model replaces the old one, so a
                 # signal never counts twice in a balance.
-                await session.execute(delete(Judgement).where(Judgement.signal_id.in_([s.id for _, s in out.batch])))
-                for d in out.kept:
+                await session.execute(delete(Judgement).where(
+                    Judgement.signal_id.in_([s.id for _, s in out.batch]), Judgement.question_id.in_(active_ids)
+                ))
+                drafts = [d for d in out.kept if d.question_id in active_ids]
+                for d in drafts:
                     session.add(Judgement(
                         signal_id=by_local[d.signal_id].id, question_id=d.question_id, direction=d.direction,
                         strength=d.strength, weight=vocab.STRENGTH_WEIGHTS[d.strength], quote=d.quote,
@@ -201,6 +214,6 @@ async def judge_pending(session: AsyncSession, *, limit: int | None = None) -> J
             log.warning("persisting a judge batch failed: %s", exc)
             continue
         stats.judged += len(out.batch)
-        stats.judgements += len(out.kept)
+        stats.judgements += len(drafts)
     await session.commit()
     return stats

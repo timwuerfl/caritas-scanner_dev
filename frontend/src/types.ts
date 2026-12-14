@@ -157,9 +157,21 @@ export interface QuestionLabels {
   against_label_de: string;
 }
 
-export interface QuestionOut extends QuestionLabels {
+/** One version of a monitoring question: editing its content creates a new version, the old one is archived. */
+export interface QuestionVersion extends QuestionLabels {
   sort: number;
+  version: number;
+  revision: number;
+  archived_at: string | null;
+  replaces_id: string | null;
   driver_de: string;
+}
+
+export interface QuestionCatalogueEntry extends QuestionVersion {
+  replaced_by_id: string | null;
+}
+
+export interface QuestionOut extends QuestionVersion {
   balance: number;
   movement: Movement;
   series: WeekPoint[];
@@ -168,13 +180,28 @@ export interface QuestionOut extends QuestionLabels {
 }
 
 export interface QuestionDetail extends QuestionOut {
+  replaced_by_id: string | null;
   for_de: string;
   against_de: string;
   sources_de: string;
   evidence: JudgementOut[];
 }
 
+export type QuestionFields = Pick<QuestionDetail, "title_de" | "driver_de" | "for_label_de" | "against_label_de" | "for_de" | "against_de" | "sources_de">;
+
+export interface QuestionReviewDraft {
+  field: keyof QuestionFields;
+  text: string;
+  context: Partial<QuestionFields>;
+}
+
+export interface QuestionReviewResult {
+  assessment: string;
+  suggestion: string;
+}
+
 export interface QuestionMoving extends QuestionLabels {
+  sort: number;
   movement: Movement;
   balance: number;
 }

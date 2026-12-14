@@ -10,8 +10,8 @@ so that release's code, which expects text there, keeps running.
 """
 from alembic import op
 
-revision = "0002_drop_english_columns"
-down_revision = "0001_initial"
+revision = "0003_drop_english_columns"
+down_revision = "0002_question_management"
 branch_labels = None
 depends_on = None
 

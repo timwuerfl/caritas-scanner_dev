@@ -163,7 +163,7 @@ async def test_signal_text_joins_headlines_summaries_and_the_source_item(db_sess
 # ---------------------------------------------------------------------------
 def _live(monkeypatch):
     from mhs import config
-    monkeypatch.setattr(config.settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(config.settings, "openrouter_api_key", "sk-test")
 
 
 async def test_live_wiring_model_fallback_cached_questions_and_source_text(db_session, monkeypatch):

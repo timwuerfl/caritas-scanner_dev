@@ -4,13 +4,12 @@ enforces everything the schema cannot."""
 from __future__ import annotations
 
 from mhs import vocab
-from mhs.questions.load import QUESTION_IDS
 
 JUDGEMENT_SCHEMA = {
     "type": "object",
     "properties": {
         "signal_id": {"type": "string", "description": "The id of the signal as given in the batch (s1, s2, …)"},
-        "question_id": {"type": "string", "enum": QUESTION_IDS},
+        "question_id": {"type": "string", "description": "The id of an active question listed in the prompt"},
         # The evidence comes before the verdict, so the verdict is written from the quote.
         "quote": {"type": "string",
                   "description": "A contiguous passage copied verbatim from the signal's text that itself shows the evidence"},

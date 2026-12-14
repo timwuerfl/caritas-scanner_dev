@@ -1,9 +1,10 @@
 """Exercise every configured model the way the app does: one structured-output call each.
 
-Re-run before changing model defaults (CLAUDE.md). A model listed by models.list can
+Re-run before changing model defaults (CLAUDE.md). A model listed by OpenRouter's /models can
 still return an empty completion or a 403 for this account; only a real call shows it.
 
     cd backend && .venv/bin/python scripts/check_models.py
+    cd backend && .venv/bin/python scripts/check_models.py --suggest   # the source scout: one web-searching call (a few cents)
 
 Exit 0 when every model answers (or no key is set: "no key — skipped"), 1 otherwise.
 Each model is called on its own, never with a fallback that could mask its failure."""
@@ -44,6 +45,23 @@ async def _check(model: str) -> str | None:
     return None
 
 
+async def _suggest() -> int:
+    """The weekly scout's call: suggest_model with the web-search tool and the JSON schema in one request."""
+    from mhs.suggest.discover import MUNICIPALITIES, _call_live, _norm, _system, parse_candidates
+
+    user = ("COVERAGE: (a check, not a real run)\nPropose at most one candidate: the news (feed or list page) "
+            "of the Gemeinde Holzkirchen.")
+    label = f"suggest {settings.suggest_model} + {settings.suggest_web_search_tool}"
+    try:
+        payload = await _call_live(_system(list(MUNICIPALITIES)), user)
+    except Exception as exc:  # noqa: BLE001
+        print(f"{label} FAIL — {type(exc).__name__}: {str(exc)[:300]}")
+        return 1
+    found = parse_candidates(payload or {}, {_norm(m): m for m in MUNICIPALITIES}, limit=1)
+    print(f"{label} {'OK' if found else 'FAIL'} — {found[:1]}")
+    return 0 if found else 1
+
+
 async def _run() -> int:
     failures = 0
     for model in configured_models():
@@ -56,12 +74,14 @@ async def _run() -> int:
     return 1 if failures else 0
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     if not settings.llm_enabled:
         print("no key — skipped")
         return 0
+    if "--suggest" in (argv or []):
+        return asyncio.run(_suggest())
     return asyncio.run(_run())
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

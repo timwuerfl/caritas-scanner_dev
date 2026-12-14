@@ -1,13 +1,18 @@
 import { useMemo } from "react";
-import { questionsCached } from "./api";
+import { questionCatalogueCached } from "./api";
 import { inPeriod, type Period } from "./period";
-import type { QuestionOut, WeekPoint } from "./types";
+import type { QuestionCatalogueEntry, WeekPoint } from "./types";
 import { useAsync } from "./useAsync";
 
-/** The fifteen questions keyed by id (fetched once per page load). Empty while loading or if unavailable. */
-export function useQuestionsMap(): Record<string, QuestionOut> {
-  const res = useAsync(() => questionsCached(), []);
+/** All versions keyed by id, so historical reports and judgements keep their question labels. */
+export function useQuestionsMap(): Record<string, QuestionCatalogueEntry> {
+  const res = useAsync(questionCatalogueCached, []);
   return useMemo(() => Object.fromEntries((res.data ?? []).map((q) => [q.id, q])), [res.data]);
+}
+
+/** The number a question is shown under: its place in the list; the id's digits when the question is unknown. */
+export function qNo(q: { sort?: number } | null | undefined, id: string): string {
+  return q?.sort != null ? String(q.sort) : qNumber(id);
 }
 
 /** "3" for "q03". */

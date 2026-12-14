@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mhs import vocab
 from mhs.config import settings
 from mhs.db.models import Entity, Question, Signal, Source
-from mhs.llm.client import LLMAuthError, LLMEmptyCompletion, LLMRequestError, client
+from mhs.llm.client import OPENROUTER_ROUTING, LLMAuthError, LLMEmptyCompletion, LLMRequestError, client, out_of_credit
 from mhs.suggest.validate import known_urls
 
 log = logging.getLogger(__name__)
@@ -209,7 +209,8 @@ async def _build(session: AsyncSession) -> tuple[str, str, dict[str, str]]:
                 per_place[name] += 1
     zero = [m for m, n in per_place.items() if n == 0]
 
-    questions = (await session.execute(select(Question.id, Question.title_de).order_by(Question.sort))).all()
+    questions = (await session.execute(select(Question.id, Question.title_de)
+                                       .where(Question.archived_at.is_(None)).order_by(Question.sort))).all()
     headlines = (await session.execute(
         select(Signal.headline_de).where(Signal.is_founder.is_(True))
         .order_by(Signal.published_at.desc()).limit(MAX_HEADLINES))).scalars().all()
@@ -269,12 +270,15 @@ async def _call_live(system: str, user: str) -> dict | None:
                 messages=messages,
                 tools=tools,
                 output_config=output_config,
+                extra_body=OPENROUTER_ROUTING,
             )
         except AuthenticationError as exc:
             raise LLMAuthError(str(exc)) from exc
         except APIStatusError as exc:
             if exc.status_code == 400:
                 raise LLMRequestError(str(exc)) from exc
+            if out_of_credit(exc):
+                raise LLMAuthError(str(exc)) from exc
             raise
         stop = getattr(message, "stop_reason", None)
         if stop == "refusal":

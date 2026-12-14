@@ -11,6 +11,7 @@ import { Kalender } from "./views/Kalender";
 import { Lage } from "./views/Lage";
 import { Lagebericht } from "./views/Lagebericht";
 import { Quellen } from "./views/Quellen";
+import { QuestionEditor, QuestionManagement } from "./views/QuestionManagement";
 import { Signale } from "./views/Signale";
 
 // The network view carries d3-force; load it only when someone opens it.
@@ -52,7 +53,10 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Lage meta={meta} />} />
             <Route path="/fragen" element={<Fragen />} />
-            <Route path="/fragen/:id" element={<Fragen />} />
+            <Route path="/fragen/verwalten" element={<QuestionManagement />} />
+                <Route path="/fragen/neu" element={<QuestionEditor />} />
+                <Route path="/fragen/:id/bearbeiten" element={<QuestionEditor />} />
+                <Route path="/fragen/:id" element={<Fragen />} />
             <Route path="/netz" element={<Netz meta={meta} />} />
             <Route path="/lagebericht" element={<Lagebericht meta={meta} />} />
             <Route path="/lagebericht/:id" element={<Lagebericht meta={meta} />} />

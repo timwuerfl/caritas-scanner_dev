@@ -4,7 +4,7 @@ import { api } from "../api";
 import { layerLabel, plainName, relationLabel, safeUrl } from "../domain";
 import { fmtDate, fmtNum, pick, useT } from "../i18n";
 import type { Meta, Signal } from "../types";
-import { qNumber, useQuestionsMap } from "../useQuestions";
+import { qNo, useQuestionsMap } from "../useQuestions";
 import { Corroboration, FactorBars, LayerName, Quote, ScoreMark, StrengthMark, TopicTag } from "./ui";
 
 /** Where an entity link goes: places filter the signal list, actors open in the network panel. */
@@ -160,7 +160,7 @@ function Judgements({ s }: { s: Signal }) {
             <li key={j.id} className="border-t border-rule py-2.5 first:border-t-0">
               <p className="text-[14px]">
                 <Link to={`/fragen/${j.question_id}`} className="link font-medium">
-                  {t("q_label", { n: qNumber(j.question_id) })}
+                  {t("q_label", { n: qNo(q, j.question_id) })}
                 </Link>
                 {q && <span className="ml-2">{pick(q, j.direction === "for" ? "for_label" : "against_label")}</span>}
                 <span className="mut ml-2">

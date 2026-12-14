@@ -133,7 +133,7 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
     from mhs.api.questions import list_questions
 
     moving = [
-        {k: q.get(k) for k in ("id", "title_de", "movement", "balance", "for_label_de", "against_label_de")}
+        {k: q.get(k) for k in ("id", "sort", "title_de", "movement", "balance", "for_label_de", "against_label_de")}
         for q in await list_questions(session=session) if q.get("movement") != "quiet"
     ]
     return {

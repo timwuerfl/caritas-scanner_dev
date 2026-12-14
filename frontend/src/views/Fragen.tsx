@@ -1,19 +1,19 @@
 import { Link, useParams } from "react-router-dom";
-import { api, questionsCached } from "../api";
+import { api } from "../api";
 import { PageHeader } from "../components/PageHeader";
 import { BalanceSpark, CitedSignalLine, Empty, Fail, Loading, MovementText, Quote, StrengthMark, TiltBar } from "../components/ui";
 import { fmtDate, pick, useT } from "../i18n";
 import { inPeriod, usePeriod, type Period } from "../period";
 import type { Direction, JudgementOut, QuestionDetail, QuestionOut } from "../types";
 import { useAsync } from "../useAsync";
-import { balanceAt, evidenceIn, qNumber } from "../useQuestions";
+import { balanceAt, evidenceIn, qNo } from "../useQuestions";
 
-/** The fifteen questions on the left, the chosen one opened on the right. */
+/** The active questions on the left, the chosen one opened on the right. */
 export function Fragen() {
   const t = useT();
   const { id } = useParams();
   const { period } = usePeriod();
-  const res = useAsync(() => questionsCached(), []);
+  const res = useAsync(api.questions, []);
 
   const body = () => {
     if (res.error) return <Fail error={res.error} retry={res.reload} emptyKey="q_none" />;
@@ -40,8 +40,13 @@ export function Fragen() {
               <Item key={q.id} q={q} n={0} period={period} current={q.id === current} />
             ))}
           </ul>
+          <p className="px-3.5 mt-7">
+            <Link to="/fragen/verwalten" className="btn btn-small">
+              {t("q_manage")}
+            </Link>
+          </p>
         </nav>
-        <QuestionSheet key={current} id={current} total={qs.length} period={period} />
+        <QuestionSheet key={current} id={current} period={period} />
       </div>
     );
   };
@@ -68,7 +73,7 @@ function Item({ q, n, period, current }: { q: QuestionOut; n: number; period: Pe
   return (
     <li className="rule">
       <Link to={`/fragen/${q.id}`} aria-current={current ? "true" : undefined} className="hit grid grid-cols-[34px_minmax(0,1fr)] gap-y-3 px-3.5 py-3.5">
-        <span className="num font-bold">{qNumber(q.id)}</span>
+        <span className="num font-bold">{qNo(q, q.id)}</span>
         <span>
           {pick(q, "title")}
           {n > 0 && <span className="new ml-2">{t("n_new", { n })}</span>}
@@ -85,14 +90,14 @@ function Item({ q, n, period, current }: { q: QuestionOut; n: number; period: Pe
   );
 }
 
-function QuestionSheet({ id, total, period }: { id: string; total: number; period: Period }) {
+function QuestionSheet({ id, period }: { id: string; period: Period }) {
   const t = useT();
   const res = useAsync(() => api.question(id), [id]);
   const frame = "sheet flex-[999_1_560px] min-w-0";
   if (res.error)
     return (
       <div className={frame}>
-        <Fail error={res.error} retry={res.reload} emptyKey="q_none" />
+        <Fail error={res.error} retry={res.reload} emptyKey="q_not_found" />
       </div>
     );
   if (!res.data)
@@ -111,8 +116,15 @@ function QuestionSheet({ id, total, period }: { id: string; total: number; perio
   return (
     <article className={`${frame} flex flex-col gap-7`}>
       <header>
-        <p className="meta">
-          <span>{t("q_of", { n: qNumber(q.id), total })}</span>
+        {!q.replaced_by_id && (
+          <Link to={`/fragen/${q.id}/bearbeiten`} className="btn btn-small float-right ml-4 mb-2">
+            {t("q_edit")}
+          </Link>
+        )}
+        <p className="meta items-center">
+          <span>{t("q_label", { n: qNo(q, q.id) })}</span>
+          <span>{t("q_version", { n: q.version ?? 1 })}</span>
+          {q.archived_at && <span className="tag">{t("q_archived")}</span>}
           <span>{evidence.length === 1 ? t("n_evidence_1") : t("q_evidence_n", { n: evidence.length })}</span>
           {nNew > 0 && <span className="new">{t("n_new", { n: nNew })}</span>}
         </p>
@@ -121,6 +133,20 @@ function QuestionSheet({ id, total, period }: { id: string; total: number; perio
           <span className="cap mut mr-2">{t("q_driver")}</span>
           {pick(q, "driver")}
         </p>
+        {(q.replaces_id || q.replaced_by_id) && (
+          <p className="meta mt-2">
+            {q.replaces_id && (
+              <Link className="link" to={`/fragen/${q.replaces_id}`}>
+                {t("q_previous_version")}
+              </Link>
+            )}
+            {q.replaced_by_id && (
+              <Link className="link" to={`/fragen/${q.replaced_by_id}`}>
+                {t("q_newer_version")}
+              </Link>
+            )}
+          </p>
+        )}
       </header>
 
       <div>

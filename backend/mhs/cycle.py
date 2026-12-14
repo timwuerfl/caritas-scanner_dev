@@ -1,5 +1,5 @@
 """One daily cycle: adopt due source suggestions → collect → extract → analyse (embed,
-stories, score) → judge against the fifteen questions → resolve relations into the
+stories, score) → judge against the active questions → resolve relations into the
 network → trends. The weekly Lagebericht and the weekly source discovery are separate
 jobs (see main.py); the cycle row records what each stage did."""
 from __future__ import annotations

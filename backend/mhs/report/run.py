@@ -47,7 +47,7 @@ social provision, not general local news.
 Write every text field in German, as German written for German readers.
 
 The input (JSON) holds: the report day and its ISO week; this week's founding signals (one
-per story, ranked by the scanner's score); the fifteen monitoring questions, each with its
+per story, ranked by the scanner's score); the active monitoring questions, each with its
 computed movement and this week's judgements (a verbatim quote from a signal, read as
 evidence for or against the question); the events, deadlines and watch windows of the next
 30 days; new relations between actors; the topics whose volume moved most; and the health
@@ -117,17 +117,17 @@ async def _question_movements(session: AsyncSession, today: date) -> dict[str, s
     so this module does not depend on it at import time; tests replace this function).
     A signal read again by a newer judge model counts once: its newest judgement."""
     balance = importlib.import_module("mhs.questions.balance")
-    qids = (await session.execute(select(Question.id).order_by(Question.sort))).scalars().all()
+    qids = select(Question.id).where(Question.archived_at.is_(None))
     rows = (
         await session.execute(
             select(Judgement.question_id, Judgement.direction, Judgement.weight, Signal.published_at)
             .join(Signal, Signal.id == Judgement.signal_id)
-            .where(*_shown())
+            .where(Judgement.question_id.in_(qids), *_shown())
             .distinct(Judgement.question_id, Judgement.signal_id)
             .order_by(Judgement.question_id, Judgement.signal_id, desc(Judgement.created_at))
         )
     ).all()
-    per_q: dict[str, list[tuple[date, str, int]]] = {qid: [] for qid in qids}
+    per_q: dict[str, list[tuple[date, str, int]]] = {qid: [] for qid in await session.scalars(qids)}
     for qid, direction, weight, published in rows:
         per_q.setdefault(qid, []).append((published.date(), direction, weight))
     return {
@@ -164,12 +164,15 @@ async def _signals(session: AsyncSession, since: datetime, until: datetime) -> l
 
 
 async def _questions(session: AsyncSession, since: datetime, until: datetime, movements: dict[str, str]) -> list[dict]:
-    questions = (await session.execute(select(Question).order_by(Question.sort))).scalars().all()
+    questions = (await session.scalars(
+        select(Question).where(Question.archived_at.is_(None)).order_by(Question.sort)
+    )).all()
     rows = (
         await session.execute(
             select(Judgement, Signal.headline_de)
             .join(Signal, Signal.id == Judgement.signal_id)
-            .where(Judgement.created_at > since, Judgement.created_at <= until, *_shown())
+            .where(Judgement.question_id.in_([q.id for q in questions]),
+                   Judgement.created_at > since, Judgement.created_at <= until, *_shown())
             .order_by(Judgement.question_id, desc(Judgement.weight), desc(Judgement.created_at))
         )
     ).all()

@@ -21,7 +21,7 @@ coordination structures (a Sozialbeirat, several networks, a GesundheitsregionPl
 making). The open question is whether they connect, hold decision rights, keep their people
 and move information. So the scanner does not collect general local news. It watches for
 change in **mandates, money, staffing, rules and legitimacy**, and it reads every signal
-against fifteen standing monitoring questions taken from that brief.
+against the active monitoring questions. The brief supplies fifteen starting questions.
 
 ## What it does
 
@@ -30,7 +30,7 @@ flowchart LR
     A[168 catalogued sources<br/>155 verified live] --> B[collect<br/>rss · page · query · diff · pdf]
     B --> C[extract<br/>one structured call per item]
     C --> D[stories & score<br/>embeddings, corroboration]
-    D --> E[judge<br/>15 monitoring questions]
+    D --> E[judge<br/>active monitoring questions]
     E --> F[network<br/>who funds, commissions, coordinates whom]
     F --> G[trends]
     D --> H[weekly Lagebericht<br/>+ Friday note]
@@ -53,7 +53,10 @@ flowchart LR
   that states them. Persons are never entities; offices are.
 - **Stories and score.** The same development reported by several outlets counts once, with
   corroboration. Score = authority × regional relevance × novelty × consequence × forward lag.
-- **Fifteen monitoring questions** (`data/questions.yaml`). Each relevant signal is judged
+- **Editable monitoring questions.** Use **Fragen → Leitfragen verwalten** to add,
+  edit, archive or reactivate questions. The fifteen entries in `data/questions.yaml`
+  are starting points. Substantive changes create a new version while earlier evidence
+  and report links stay with the previous version. Each relevant signal is judged
   *for* or *against* each question it bears on, with a strength and a quote. A weekly balance
   per question decays toward zero when no new evidence arrives.
 - **Evidence network.** Seeded from the brief (`data/network.yaml`: edges, standing forums and
@@ -90,11 +93,12 @@ taken on faith:
 ## Stack
 
 FastAPI · SQLAlchemy 2 (async) · PostgreSQL with pgvector · Alembic · APScheduler · fastembed
-(multilingual MiniLM) · Anthropic API with structured outputs (Claude Haiku 5.5 for extraction,
-Sonnet 5.5 for judging and source discovery with web search, Opus 5.5 for the Lagebericht) ·
+(multilingual MiniLM) · Claude through OpenRouter's Anthropic-compatible Messages API with
+structured outputs (Claude Haiku 5.5 for extraction, Sonnet 5.5 for judging and source discovery
+with web search, Opus 5.5 for the Lagebericht) ·
 React 19 · Vite · TypeScript · Tailwind CSS v4 · d3-force.
 
-Without an `ANTHROPIC_API_KEY` the whole pipeline runs on a deterministic mock (keyword
+Without an `OPENROUTER_API_KEY` the whole pipeline runs on a deterministic mock (keyword
 vocabulary and entity dictionary) and the interface shows a **Mock** badge.
 
 ## Running it locally
@@ -103,7 +107,7 @@ vocabulary and entity dictionary) and the interface shows a **Mock** badge.
 docker compose up -d                                   # Postgres with pgvector on :5441
 cd backend
 python3.12 -m venv .venv && .venv/bin/pip install -e ".[test]"
-cp .env.example .env                                   # add ANTHROPIC_API_KEY for live mode
+cp .env.example .env                                   # add OPENROUTER_API_KEY for live mode
 .venv/bin/alembic upgrade head
 .venv/bin/python scripts/check_sources.py              # verify the catalogue live
 .venv/bin/python scripts/load_sources.py               # sources, entities, network, calendar, questions
@@ -113,9 +117,54 @@ cp .env.example .env                                   # add ANTHROPIC_API_KEY f
 cd ../frontend && npm install && npm run dev           # dev server on :3001, proxies /api
 ```
 
-Environment (`backend/.env`, see `.env.example`): `DATABASE_URL`, `ANTHROPIC_API_KEY`,
+Environment (`backend/.env`, see `.env.example`): `DATABASE_URL`, `OPENROUTER_API_KEY`,
 `APP_PASSWORD`, `SECRET_KEY`, `SCHEDULER_ENABLED`, `CYCLE_HOUR_UTC`, optionally
 `MAX_EXTRACTIONS_PER_CYCLE`.
+
+### Lokal mit Beispieldaten starten (Ergänzung von Felix)
+
+Voraussetzungen sind Docker mit Compose, Python 3.12 und Node.js 22 ab Version 22.12.
+Starte Docker Desktop auf macOS und prüfe mit `node -v`, welche Node-Version im
+Terminal aktiv ist.
+
+**Terminal 1 · Datenbank, Beispieldaten und Backend**
+
+Führe die Befehle im Hauptordner des geklonten Repositories aus. Sobald
+`pg_isready` meldet, dass PostgreSQL Verbindungen annimmt, kannst du mit `cd backend`
+fortfahren.
+
+```bash
+docker compose up -d --wait db
+docker compose exec db pg_isready -h 127.0.0.1 -U mhs -d mhs
+
+cd backend
+python3.12 -m venv .venv
+.venv/bin/pip install -e .
+test -f .env || cp .env.example .env
+.venv/bin/alembic upgrade head
+OPENROUTER_API_KEY= .venv/bin/python -m scripts.seed_demo
+OPENROUTER_API_KEY= SCHEDULER_ENABLED=false .venv/bin/uvicorn mhs.main:app --port 8471
+```
+
+Das Skript legt fiktive Signale, Belege zu Leitfragen, eine Netzwerkverbindung,
+Kalendereinträge, einen Quellenvorschlag und zwei Lageberichte mit Freitagsnotiz an.
+Ein erneuter Aufruf erzeugt keine Duplikate. Für diesen Test reichen die Beispieldaten
+aus. Ein API-Schlüssel oder ein Scanlauf ist dafür nicht nötig.
+
+**Terminal 2 · Webseite**
+
+Öffne ein zweites Terminal im Hauptordner des Repositories und lass beide Terminals laufen.
+
+```bash
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Öffne <http://127.0.0.1:3001> oder die von Vite ausgegebene Adresse. Zum Anmelden
+verwendest du den Wert von `APP_PASSWORD` aus deiner lokalen `backend/.env`. Wenn die Seite HTTP 500
+anzeigt, prüfe zuerst, ob Docker läuft, `pg_isready` erfolgreich ist und die
+Datenbankmigration abgeschlossen wurde.
 
 ## Tests
 
@@ -124,7 +173,7 @@ cd backend && .venv/bin/python -m pytest -q            # needs the local Postgre
 cd frontend && npm run build && npx oxlint
 ```
 
-The suite (345 tests) builds its own database and always runs in mock mode: a key in
+The suite (364 tests) builds its own database and always runs in mock mode: a key in
 `backend/.env` cannot switch it live, so tests never cost money. Most tests name the plausible
 wrong implementation they guard against.
 
@@ -133,7 +182,7 @@ wrong implementation they guard against.
 The reference deployment runs on Railway: a `web` service built from the `Dockerfile` (Vite
 build, then Python with the embedding model baked in) and a `pgvector/pgvector:pg16` Postgres
 with a volume. At start, `backend/scripts/start.sh` runs Alembic, loads the catalogue
-idempotently and starts uvicorn. Set `APP_PASSWORD`, `SECRET_KEY` and `ANTHROPIC_API_KEY` on
+idempotently and starts uvicorn. Set `APP_PASSWORD`, `SECRET_KEY` and `OPENROUTER_API_KEY` on
 the service; never commit them. Schema changes after the first deployment need their own
 Alembic migration (`0002` onward).
 

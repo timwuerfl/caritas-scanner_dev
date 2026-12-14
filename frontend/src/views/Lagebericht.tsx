@@ -9,7 +9,7 @@ import { fmtDate, fmtLongDate, parseDay, pick, useT, weekLabel } from "../i18n";
 import { inPeriod, usePeriod } from "../period";
 import { type EventOut, type JudgementOut, type Layer, type Meta, type ReportBrief, type ReportFull, type ReportPayload } from "../types";
 import { useAsync } from "../useAsync";
-import { qNumber, useQuestionsMap } from "../useQuestions";
+import { qNo, useQuestionsMap } from "../useQuestions";
 
 /** The model's output may arrive flat or nested under `payload`; read either. */
 function payload(r: ReportFull): ReportPayload {
@@ -307,7 +307,7 @@ function QuestionsBlock({ items, judgements, meta }: { items: ReportPayload["que
             <li key={it.question_id} className={`${i ? "rule" : ""} py-4 grid gap-x-8 gap-y-2 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]`}>
               <div>
                 <Link to={`/fragen/${it.question_id}`} className="link">
-                  <span className="font-bold">{t("q_label", { n: qNumber(it.question_id) })}</span> {q ? pick(q, "title") : ""}
+                  <span className="font-bold">{t("q_label", { n: qNo(q, it.question_id) })}</span> {q ? pick(q, "title") : ""}
                 </Link>
                 {q && <MovementText q={q} movement={it.movement} className="block text-[13.5px] font-bold mt-1.5" />}
               </div>
